@@ -1,0 +1,18 @@
+[package]
+name = "cc-pet-sources"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+windows.workspace = true
+cc-pet-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+zstd.workspace = true
+anyhow.workspace = true
+url.workspace = true
+toml_edit = "0.22"
+jsonc-parser = { version = "0.26", features = ["serde"] }

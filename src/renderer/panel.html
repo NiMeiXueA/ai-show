@@ -1,0 +1,3843 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CC Pet · 用量统计</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #eceef2;
+      overflow: hidden;
+      font-size: 12px;
+    }
+
+    .shell {
+      width: calc(100% - 12px);
+      height: calc(100% - 12px);
+      margin: 6px;
+      background: #111216;
+      border: 1px solid #282b36;
+      border-radius: 12px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Title Bar */
+    .topbar {
+      height: 44px;
+      padding: 0 14px;
+      border-bottom: 1px solid #22252f;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #14151a;
+      flex-shrink: 0;
+      -webkit-app-region: drag;
+      user-select: none;
+    }
+    .topbar .btn,
+    .topbar button,
+    .topbar select,
+    .topbar input {
+      -webkit-app-region: no-drag;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #f3f4f6;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .summary-pill {
+      font-size: 11px;
+      color: #9ca3af;
+      background: #1c1e26;
+      border: 1px solid #2a2d38;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .summary-pill b {
+      color: #e5e7eb;
+      font-weight: 600;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn {
+      height: 26px;
+      padding: 0 10px;
+      background: #1c1e26;
+      border: 1px solid #2c303d;
+      color: #d1d5db;
+      border-radius: 6px;
+      font-size: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover {
+      background: #252834;
+      border-color: #3f4456;
+      color: #fff;
+    }
+    .btn-icon {
+      width: 26px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    /* Filter Bar */
+    .filterbar {
+      padding: 10px 14px;
+      border-bottom: 1px solid #22252f;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #131419;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .range-select {
+      height: 28px;
+      background: #1a1c23;
+      border: 1px solid #2c303d;
+      color: #e5e7eb;
+      border-radius: 6px;
+      padding: 0 10px;
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+    }
+    /* Custom dropdown (native <select> popups break inside panel-host WebView) */
+    .dd { position: relative; display: inline-block; }
+    .dd-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 86px;
+    }
+    .dd-caret { font-size: 9px; color: #8b91a1; transition: transform 0.15s; }
+    .dd.open .dd-caret { transform: rotate(180deg); }
+    .dd-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      min-width: 100%;
+      background: #1a1c23;
+      border: 1px solid #2c303d;
+      border-radius: 6px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+      padding: 4px;
+      z-index: 200;
+    }
+    .dd.open .dd-menu { display: block; }
+    .dd-item {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: #d1d5db;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .dd-item:hover { background: #252834; color: #fff; }
+    .dd-item.active { color: #60a5fa; font-weight: 600; }
+
+    /* Model picker (input + suggestion menu) */
+    .model-picker { position: relative; }
+    .model-picker .form-input { width: 100%; padding-right: 26px; box-sizing: border-box; }
+    .model-picker-toggle {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: transparent;
+      border: none;
+      color: #8b91a1;
+      font-size: 10px;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+    .model-picker .dd-menu { max-height: 200px; overflow-y: auto; width: 100%; box-sizing: border-box; }
+    .model-picker.open .dd-menu { display: block; }
+    .dd-group-label { font-size: 10px; color: #6b7280; padding: 5px 10px 2px; }
+
+    /* Provider card ✕ delete */
+    .prov-del-x {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #6b7280;
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .prov-del-x:hover {
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    /* Collapsible settings groups */
+    .set-group {
+      background: #16181e;
+      border: 1px solid #262a36;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .set-group > summary {
+      list-style: none;
+      cursor: pointer;
+      user-select: none;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #e5e7eb;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .set-group > summary::-webkit-details-marker { display: none; }
+    .set-group > summary::before {
+      content: '▸';
+      color: #6b7280;
+      font-size: 11px;
+      width: 12px;
+      transition: transform 0.15s;
+    }
+    .set-group[open] > summary::before { transform: rotate(90deg); color: #9ca3af; }
+    .set-group > summary:hover { background: rgba(255, 255, 255, 0.02); }
+    .set-group > summary .set-sub { margin-left: auto; font-size: 10px; font-weight: 400; color: #6b7280; }
+    .set-group-body {
+      padding: 10px 12px 12px;
+      border-top: 1px solid #222530;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 18px;
+      background: #282b36;
+    }
+    .app-filters {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .app-chip {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #8b91a1;
+      font-size: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.12s ease;
+    }
+    .app-chip:hover {
+      background: #1c1e26;
+      color: #e5e7eb;
+    }
+    .app-chip.active {
+      background: #242732;
+      border-color: #373c4d;
+      color: #f9fafb;
+      font-weight: 600;
+    }
+    .app-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    /* Sub-tabs */
+    .subtabs {
+      padding: 0 14px;
+      height: 38px;
+      border-bottom: 1px solid #22252f;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      background: #111216;
+      flex-shrink: 0;
+    }
+    .subtab {
+      height: 100%;
+      background: none;
+      border: none;
+      color: #8b91a1;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+    }
+    .subtab:hover {
+      color: #e5e7eb;
+    }
+    .subtab.active {
+      color: #f9fafb;
+      font-weight: 600;
+    }
+    .subtab.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: #e5e7eb;
+      border-radius: 2px 2px 0 0;
+    }
+    .count-pill {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #1f222b;
+      color: #9ca3af;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Main Scroll Area */
+    .main-body {
+      flex: 1;
+      overflow: auto;
+      background: #111216;
+    }
+    .main-body::-webkit-scrollbar,
+    .switch-options::-webkit-scrollbar,
+    .modal-body::-webkit-scrollbar,
+    .cleanup-list::-webkit-scrollbar,
+    .cleanup-items::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .main-body::-webkit-scrollbar-thumb,
+    .switch-options::-webkit-scrollbar-thumb,
+    .modal-body::-webkit-scrollbar-thumb,
+    .cleanup-list::-webkit-scrollbar-thumb,
+    .cleanup-items::-webkit-scrollbar-thumb {
+      background: #2b2f3c;
+      border-radius: 3px;
+    }
+
+    /* CC Switch Table */
+    table.cc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    table.cc-table thead th {
+      position: sticky;
+      top: 0;
+      background: #14151a;
+      color: #8b91a1;
+      font-weight: 500;
+      font-size: 11px;
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid #22252f;
+      white-space: nowrap;
+      z-index: 2;
+    }
+    table.cc-table thead th.num,
+    table.cc-table tbody td.num {
+      text-align: right;
+    }
+    table.cc-table tbody tr {
+      border-bottom: 1px solid #1b1d25;
+      transition: background 0.1s;
+    }
+    table.cc-table tbody tr:hover {
+      background: #181a21;
+    }
+    table.cc-table tbody td {
+      padding: 8px 12px;
+      font-size: 12px;
+      color: #d1d5db;
+      white-space: nowrap;
+    }
+    /* Model summary (top of 请求日志) */
+    .model-sum {
+      margin: 10px 12px 6px;
+      background: #16181e;
+      border: 1px solid #242733;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .model-sum-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      color: #e5e7eb;
+    }
+    .model-sum-head:hover { background: rgba(255, 255, 255, 0.02); }
+    .model-sum-head .chev { color: #6b7280; font-size: 11px; width: 12px; transition: transform 0.15s; display: inline-block; }
+    .model-sum.open .model-sum-head .chev { transform: rotate(90deg); color: #9ca3af; }
+    .model-sum-head .title { font-weight: 600; }
+    .model-sum-head .totals { margin-left: auto; color: #9ca3af; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .model-sum-head .totals b { color: #e5e7eb; }
+    .model-sum-body { display: none; border-top: 1px solid #222530; padding: 4px 0 6px; }
+    .model-sum.open .model-sum-body { display: block; }
+    .model-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) 56px minmax(0, 1.4fr) minmax(0, 1.5fr) 64px 56px;
+      gap: 10px;
+      align-items: center;
+      padding: 6px 12px;
+      font-size: 12px;
+      color: #d1d5db;
+      font-variant-numeric: tabular-nums;
+    }
+    .model-row.head { font-size: 10.5px; color: #6b7280; padding-top: 4px; padding-bottom: 2px; }
+    .model-row:not(.head):hover { background: #181a21; }
+    .model-row .m-name { display: flex; align-items: center; gap: 6px; min-width: 0; color: #f3f4f6; font-weight: 500; }
+    .model-row .m-name span.n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .model-row .r { text-align: right; }
+    .model-row .m-tok { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .model-row .m-tok .top { display: flex; justify-content: space-between; gap: 6px; }
+    .model-row .m-tok .top b { color: #f3f4f6; }
+    .model-row .m-tok .top span { color: #6b7280; font-size: 10.5px; }
+    .model-row .share-track { height: 4px; background: #232633; border-radius: 2px; overflow: hidden; }
+    .model-row .share-fill { height: 100%; border-radius: 2px; }
+    .model-row .m-split { font-size: 10.5px; color: #8b91a1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .logs-caption { padding: 8px 14px 4px; font-size: 11px; color: #6b7280; }
+
+    .td-time { color: #8b91a1; }
+    .td-model { color: #f3f4f6; font-weight: 500; }
+    .td-muted { color: #6b7280; }
+    .td-ttft { color: #e5e7eb; }
+
+    .app-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #e5e7eb;
+    }
+
+    /* Provider Cards inside 订阅套餐 tab */
+    .provider-list {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .prov-card {
+      background: #16181e;
+      border: 1px solid #242733;
+      border-radius: 8px;
+      overflow: hidden;
+      transition: border-color 0.15s;
+    }
+    .prov-card.is-current {
+      border-color: rgba(59, 130, 246, 0.55);
+      background: #181b24;
+    }
+    .prov-head {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .prov-head:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .prov-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .prov-chevron {
+      width: 14px;
+      color: #6b7280;
+      font-size: 11px;
+      flex-shrink: 0;
+      transition: transform 0.15s;
+      display: inline-block;
+      text-align: center;
+    }
+    .prov-card.open .prov-chevron {
+      transform: rotate(90deg);
+      color: #9ca3af;
+    }
+    .prov-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .prov-pct {
+      font-size: 12px;
+      font-weight: 600;
+      color: #e5e7eb;
+    }
+    .prov-pct.warn { color: #fbbf24; }
+    .prov-pct.danger { color: #f87171; }
+    .prov-pct.muted { color: #6b7280; font-weight: 400; font-size: 11px; }
+    .prov-dropdown {
+      display: none;
+      padding: 10px 12px 11px;
+      border-top: 1px solid #222530;
+      background: #12141a;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .prov-card.open .prov-dropdown {
+      display: flex;
+    }
+    .win-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .win-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .win-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .win-label {
+      color: #d1d5db;
+      font-weight: 500;
+    }
+    .win-nums {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #9ca3af;
+    }
+    .win-nums b {
+      color: #f3f4f6;
+      font-weight: 600;
+    }
+    .win-reset {
+      color: #6b7280;
+      font-size: 10px;
+    }
+    .prov-error {
+      font-size: 11px;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      border-radius: 6px;
+      padding: 6px 9px;
+    }
+    .prov-status-text {
+      font-size: 11px;
+      color: #9ca3af;
+    }
+
+    /* 登录状态 tab */
+    .login-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: #8b91a1;
+    }
+    .login-toolbar .actions {
+      display: flex;
+      gap: 6px;
+    }
+    .login-card {
+      background: #16181e;
+      border: 1px solid #242733;
+      border-left-width: 3px;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .login-card.st-ok { border-left-color: #22c55e; }
+    .login-card.st-warn { border-left-color: #f59e0b; }
+    .login-card.st-error,
+    .login-card.st-missing { border-left-color: #ef4444; }
+    .login-card.st-unknown { border-left-color: #4b5563; }
+    .login-card.not-in-use { opacity: 0.62; }
+    .login-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .login-status {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .login-status.st-ok { background: rgba(34, 197, 94, 0.14); color: #4ade80; }
+    .login-status.st-warn { background: rgba(245, 158, 11, 0.14); color: #fbbf24; }
+    .login-status.st-error,
+    .login-status.st-missing { background: rgba(239, 68, 68, 0.14); color: #f87171; }
+    .login-status.st-unknown { background: #232632; color: #9ca3af; }
+    .login-text {
+      font-size: 12px;
+      color: #e5e7eb;
+    }
+    .login-detail {
+      font-size: 11px;
+      color: #8b91a1;
+      line-height: 1.5;
+    }
+    .login-hint {
+      font-size: 11px;
+      color: #93c5fd;
+    }
+    .login-hint::before {
+      content: "→ ";
+    }
+    .prov-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 6px 10px;
+      background: #16181e;
+      border: 1px solid #242733;
+      border-radius: 8px;
+      font-size: 11px;
+      color: #8b91a1;
+    }
+    .prov-toolbar .left,
+    .prov-toolbar .actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .vendor-switch {
+      margin: auto; width: min(536px, 94vw); max-height: 90vh; color: #eceef2;
+      background: #16181e; border: 1px solid #343948; border-radius: 10px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.65);
+    }
+    .vendor-switch[open] { display: flex; flex-direction: column; }
+    .vendor-switch::backdrop { background: rgba(0,0,0,.65); }
+    .switch-apps { display: flex; gap: 6px; padding: 14px 14px 10px; flex-wrap: wrap; }
+    .switch-apps .preset-chip { flex: 1; white-space: nowrap; }
+    .switch-options { overflow-y: auto; min-height: 80px; max-height: 212px; margin: 0 14px; }
+    .switch-choice {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 3px 0 6px;
+      background: #111318; border: 1px solid #2b2f3c; border-radius: 7px; cursor: pointer;
+    }
+    .switch-choice:hover { background: #1c202c; }
+    .switch-choice:has(:checked) { background: #18243c; border-color: #3b82f6; }
+    .switch-choice input { accent-color: #3b82f6; }
+    .switch-choice .vendor-text { display: grid; flex: 1; gap: 3px; min-width: 0; }
+    .switch-choice .vendor-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .switch-choice small, .switch-info { font-size: 11px; line-height: 1.65; color: #a8b0c1; }
+    .switch-info { padding: 10px 15px 12px; overflow-wrap: anywhere; }
+    .switch-info code, #providerNotice code { color: #cbd5e1; font: 11px Consolas, monospace; user-select: text; }
+    .switch-empty { color: #a8b0c1; text-align: center; padding: 26px 8px; }
+    .switch-actions { display: flex; align-items: center; gap: 8px; border-top: 1px solid #292d37; padding: 11px 14px; }
+    .switch-actions > :first-child { margin-right: auto; }
+    .vendor-switch button:disabled { opacity: .5; cursor: not-allowed; }
+    #switchProviderError { color: #fca5a5; }
+    #providerNotice { padding: 8px 10px; background: #122522; border-radius: 6px; color: #6ee7b7; line-height: 1.6; overflow-wrap: anywhere; }
+    #providerNotice button { float: right; margin-left: 6px; }
+    #providerNotice code { display: block; }
+    .btn-primary-mini {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-primary-mini:hover {
+      background: #1d4ed8;
+    }
+    #openSwitchProviderBtn { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    #openSwitchProviderBtn:hover { background: #1d4ed8; }
+    .login-inline {
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      background: #111318;
+      border: 1px solid #232632;
+      border-left-width: 3px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .login-inline.st-ok { border-left-color: #22c55e; }
+    .login-inline.st-warn { border-left-color: #f59e0b; }
+    .login-inline.st-error,
+    .login-inline.st-missing { border-left-color: #ef4444; }
+    .login-inline.st-unknown { border-left-color: #4b5563; }
+    .prov-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #8b91a1;
+      margin-top: 6px;
+      padding: 0 2px;
+    }
+    .form-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .form-label {
+      font-size: 11px;
+      color: #9ca3af;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .form-input {
+      background: #111318;
+      border: 1px solid #2a2e3b;
+      border-radius: 6px;
+      color: #f3f4f6;
+      padding: 6px 9px;
+      font-size: 12px;
+      outline: none;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .form-input:focus {
+      border-color: #3b82f6;
+    }
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .preset-chip {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: #1c1e26;
+      border: 1px solid #2a2e3b;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .preset-chip:hover {
+      border-color: #3b82f6;
+      color: #fff;
+    }
+    .preset-chip.active {
+      background: rgba(37, 99, 235, 0.22);
+      border-color: #3b82f6;
+      color: #93c5fd;
+      font-weight: 600;
+    }
+    .input-with-btn {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+    .mini-btn-danger {
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+    .mini-btn-danger:hover {
+      background: rgba(239, 68, 68, 0.14);
+    }
+    .prov-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .prov-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f3f4f6;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #232632;
+      color: #9ca3af;
+      flex-shrink: 0;
+    }
+    .tag.active {
+      background: rgba(59, 130, 246, 0.18);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+    .tag.good {
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .tag.warn {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+    }
+
+    .bar-track {
+      position: relative;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #232632;
+      overflow: hidden;
+    }
+    .bar-time-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      background: rgba(148, 163, 184, 0.24);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+      pointer-events: none;
+    }
+    .bar-fill {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      background: #3b82f6;
+      border-radius: 999px;
+      transition: width 0.3s ease, background 0.25s ease;
+    }
+    .bar-fill.slow { background: rgba(56, 189, 248, 0.52); }
+    .bar-fill.normal { background: #3b82f6; }
+    .bar-fill.fast { background: #f59e0b; }
+    .bar-fill.warn { background: #f59e0b; }
+    .bar-fill.danger { background: #ef4444; }
+    .bar-overshoot {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      z-index: 2;
+      border-radius: 0 999px 999px 0;
+      pointer-events: none;
+    }
+    .bar-overshoot.fast { background: #ea580c; }
+    .bar-overshoot.danger { background: #dc2626; }
+    .bar-time-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      margin-left: -1px;
+      background: rgba(241, 245, 249, 0.85);
+      z-index: 3;
+      pointer-events: none;
+    }
+    .pace-tag {
+      font-size: 10px;
+      padding: 0 5px;
+      border-radius: 4px;
+      font-weight: 600;
+      line-height: 16px;
+    }
+    .pace-tag.slow {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+    }
+    .pace-tag.normal {
+      background: rgba(59, 130, 246, 0.14);
+      color: #93c5fd;
+    }
+    .pace-tag.fast {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+    }
+    .pace-tag.danger {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+    }
+    .pace-legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 10px;
+      color: #8b91a1;
+      padding: 0 2px 2px;
+    }
+    .pace-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .pace-swatch {
+      width: 10px;
+      height: 4px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .prov-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #8b91a1;
+      gap: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .mini-btn {
+      background: #1f222c;
+      border: 1px solid #2e3240;
+      color: #cbd5e1;
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .mini-btn:hover {
+      border-color: #60a5fa;
+      color: #fff;
+    }
+    .win-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .empty {
+      padding: 48px 16px;
+      text-align: center;
+      color: #6b7280;
+    }
+
+    /* Pet Picker Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      width: min(500px, calc(100vw - 32px));
+      max-height: min(86vh, 520px);
+      background: #16181e;
+      border: 1px solid #2e3240;
+      border-radius: 10px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid #242733;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .modal-body {
+      padding: 14px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .section-label {
+      font-size: 11px;
+      color: #8b91a1;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .codex-pet-item {
+      background: #1c1e26;
+      border: 1px solid #2a2e3b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .preheat-card {
+      background: #1c1e26;
+      border: 1px solid #2a2e3b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .preheat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .preheat-time-input {
+      background: #13151b;
+      border: 1px solid #2e3343;
+      border-radius: 5px;
+      color: #e5e7eb;
+      font-size: 11px;
+      padding: 2px 6px;
+      color-scheme: dark;
+    }
+    .preheat-days {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .preheat-day-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 11px;
+      color: #9ca3af;
+      background: #13151b;
+      border: 1px solid #2a2e3b;
+      border-radius: 4px;
+      padding: 2px 5px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .preheat-day-pill input {
+      margin: 0;
+      accent-color: #38bdf8;
+    }
+    .preheat-status {
+      font-size: 11px;
+      color: #9ca3af;
+    }
+    /* Disk Cleanup Tab */
+    .cleanup-wrap { display: flex; flex-direction: column; gap: 10px; height: 100%; }
+    .cleanup-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
+    #cleanupExecuteBtn:enabled { background: #2563eb; border-color: #3b82f6; color: #fff; padding: 6px 16px; }
+    #cleanupExecuteBtn:disabled { opacity: .5; cursor: not-allowed; }
+    .cleanup-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #1c1e26; border: 1px solid #2a2e3b; border-radius: 8px; padding: 10px 12px; }
+    .cleanup-total { font-size: 16px; font-weight: 700; color: #f3f4f6; }
+    .cleanup-sub { font-size: 11px; color: #9ca3af; }
+    .cleanup-prog-bar { height: 6px; background: #262a36; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .cleanup-prog-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981); width: 45%; transition: width .2s; }
+    .cleanup-modes { display: flex; gap: 6px; }
+    .cleanup-mode-btn { padding: 5px 11px; font-size: 12px; border-radius: 6px; border: 1px solid #2a2e3b; background: #16181f; color: #9ca3af; cursor: pointer; }
+    .cleanup-mode-btn.active { background: #242936; color: #f3f4f6; border-color: #3b82f6; }
+    .cleanup-section-hdr { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #e5e7eb; margin: 6px 0 4px; }
+    .risk-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .risk-dot.safe { background: #10b981; }
+    .risk-dot.confirm { background: #f59e0b; }
+    .risk-dot.user_files { background: #3b82f6; }
+    .cleanup-card { background: #181a22; border: 1px solid #262a36; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+    .cleanup-row { display: flex; align-items: center; gap: 8px; }
+    .cleanup-row-main { flex: 1; min-width: 0; }
+    .cleanup-title { font-size: 12.5px; font-weight: 600; color: #f3f4f6; display: flex; align-items: center; gap: 6px; }
+    .cleanup-desc { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+    .cleanup-warn { font-size: 11px; color: #fbbf24; margin-top: 2px; }
+    .cleanup-size { font-size: 12.5px; font-weight: 600; color: #e5e7eb; white-space: nowrap; }
+    .cleanup-count { font-size: 11px; color: #6b7280; white-space: nowrap; }
+    .mode-badge { font-size: 10.5px; padding: 2px 6px; border-radius: 4px; border: 1px solid #2e3342; color: #9ca3af; white-space: nowrap; }
+    .mode-badge.perm { color: #fca5a5; border-color: #4c1d24; background: rgba(127,29,29,0.2); }
+    .mode-badge.recycle { color: #93c5fd; border-color: #1e3a8a; background: rgba(30,58,138,0.2); }
+    .mode-badge.empty { color: #fde68a; border-color: #78350f; background: rgba(120,53,15,0.25); }
+    .cleanup-items { margin-top: 8px; padding-top: 6px; border-top: 1px solid #262a36; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+    .cleanup-item-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; }
+    .cleanup-item-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; }
+    .cleanup-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #1c1e26; border: 1px solid #2a2e3b; border-radius: 8px; padding: 8px 12px; margin-top: auto; }
+    .cleanup-input-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: #181a22; border: 1px solid #262a36; border-radius: 8px; padding: 8px 10px; }
+    .cleanup-input { flex: 1; min-width: 180px; background: #111318; border: 1px solid #2e3342; border-radius: 6px; color: #e5e7eb; padding: 5px 8px; font-size: 12px; }
+    .tag-pill { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: #262a36; color: #cbd5e1; }
+    .tag-pill.rec { background: rgba(245,158,11,0.2); color: #fbbf24; border: 1px solid #78350f; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Header -->
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="title">📊 用量统计</div>
+        <div class="summary-pill" id="summaryUsage">今日 <b>0 次</b></div>
+        <div class="summary-pill" id="summaryTtft">平均首字 <b>—</b></div>
+      </div>
+      <div class="topbar-right">
+        <button class="btn" id="customPetBtn">⚙️ 宠物设置</button>
+        <button class="btn" id="refreshBtn">↻ <span id="syncText">刚刚同步</span></button>
+        <button class="btn btn-icon" id="closeBtn" title="收起">✕</button>
+      </div>
+    </div>
+
+    <!-- Filter Bar -->
+    <div class="filterbar">
+      <div class="dd" id="rangeDd">
+        <button type="button" class="range-select dd-btn" id="rangeSelect" data-value="today">
+          <span id="rangeLabel">当天</span><span class="dd-caret">▼</span>
+        </button>
+        <div class="dd-menu" id="rangeMenu">
+          <button type="button" class="dd-item active" data-range="today">当天</button>
+          <button type="button" class="dd-item" data-range="7d">近 7 天</button>
+          <button type="button" class="dd-item" data-range="30d">近 30 天</button>
+          <button type="button" class="dd-item" data-range="all">全部</button>
+        </div>
+      </div>
+      <div class="divider-v"></div>
+      <div class="app-filters" id="appFilters"></div>
+    </div>
+
+    <!-- Sub-tabs -->
+    <div class="subtabs">
+      <button class="subtab active" data-tab="logs">请求日志 <span class="count-pill" id="countLogs">0</span></button>
+      <button class="subtab" data-tab="providers">供应商 / 额度 <span class="count-pill" id="countProviders">0</span><span class="count-pill" id="countLogin" style="margin-left:2px;">…</span></button>
+      <button class="subtab" data-tab="cleanup" style="display:none">磁盘清理 <span class="count-pill" id="countCleanup">—</span></button>
+    </div>
+
+    <!-- Content -->
+    <div class="main-body" id="mainBody">
+      <div class="empty">正在读取用量数据…</div>
+    </div>
+  </div>
+
+  <!-- Pet Settings Modal -->
+  <div class="modal-backdrop" id="petModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>⚙️ 宠物设置</span>
+        <button class="btn btn-icon" id="closePetModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <details class="set-group" open>
+          <summary>🐾 宠物外观<span class="set-sub" id="currentPetSub">当前：<b id="currentPetName" style="color:#cbd5e1;">默认赛博小猫</b></span></summary>
+          <div class="set-group-body">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button class="btn" id="restartPetBtn">🔄 重启宠物</button>
+              <button class="btn" id="resetDefaultPetBtn">🐾 恢复默认</button>
+            </div>
+            <div>
+              <div class="section-label">Codex 宠物库（~/.codex/pets）</div>
+              <div id="codexPetsList" style="display:flex;flex-direction:column;gap:8px;">
+                <div style="color:#6b7280;font-size:11px;">正在扫描...</div>
+              </div>
+            </div>
+            <div>
+              <div class="section-label">使用本地图片自定义</div>
+              <div style="display:flex;flex-direction:column;gap:8px;background:#1c1e26;border:1px solid #2a2e3b;border-radius:8px;padding:10px 12px;">
+                <label class="check-row">
+                  <input type="checkbox" id="isSpritesheetChk" />
+                  <span>按 Codex 8×9 精灵图自动切片为动画（单张图片请勿勾选）</span>
+                </label>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <button class="btn" id="pickImageBtn">📁 选择默认 (idle) 图片</button>
+                  <span id="petApplyStatus" style="font-size:11px;color:#9ca3af;"></span>
+                </div>
+                <div style="border-top:1px solid #2a2e3b;padding-top:8px;margin-top:4px;">
+                  <div style="font-size:11px;color:#9ca3af;margin-bottom:6px;">多状态自定义帧（可选，未上传的状态自动回落到 idle）</div>
+                  <div id="stateUploadSlots" style="display:flex;flex-wrap:wrap;gap:6px;">
+                    <button class="btn" data-state-upload="working" style="font-size:11px;padding:3px 8px;">working 干活</button>
+                    <button class="btn" data-state-upload="waiting" style="font-size:11px;padding:3px 8px;">waiting 等你</button>
+                    <button class="btn" data-state-upload="sleeping" style="font-size:11px;padding:3px 8px;">sleeping 睡觉</button>
+                    <button class="btn" data-state-upload="done" style="font-size:11px;padding:3px 8px;">done 完成</button>
+                    <button class="btn" data-state-upload="error" style="font-size:11px;padding:3px 8px;">error 出错</button>
+                    <button class="btn" data-state-upload="hungry" style="font-size:11px;padding:3px 8px;">hungry 饿了</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="set-group">
+          <summary>💬 互动与勿扰设置<span class="set-sub">吸附 / 半隐藏 / 勿扰</span></summary>
+          <div class="set-group-body">
+            <label class="check-row"><input type="checkbox" id="behSnapEdges" checked /><span>拖动靠近屏幕边缘时自动吸附</span></label>
+            <label class="check-row"><input type="checkbox" id="behAutoHide" /><span>贴在左右边缘时半隐藏（悬停 300ms 滑出）</span></label>
+            <label class="check-row"><input type="checkbox" id="behDoubleClick" /><span>启用双击摸头（默认关闭，开启会略微延迟单击）</span></label>
+            <label class="check-row"><input type="checkbox" id="behClickThrough" /><span>穿透模式：鼠标移到宠物上时变淡，点击落到下面的窗口；按住 Ctrl 可正常操作</span></label>
+            <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+              <span>无操作进入睡觉 (分钟)：</span>
+              <input type="number" id="behSleepMin" min="1" max="120" value="10" style="width:64px;background:#11131a;color:#e5e7eb;border:1px solid #2a2e3b;border-radius:6px;padding:3px 6px;" />
+            </div>
+            <label class="check-row"><input type="checkbox" id="behDndFullscreen" checked /><span>全屏应用 / 演示时自动勿扰</span></label>
+            <label class="check-row"><input type="checkbox" id="behDndFocus" checked /><span>跟随 Windows 专注助手 / 请勿打扰</span></label>
+            <div style="display:flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap;">
+              <span>定时勿扰：</span>
+              <input type="text" id="behDndStart" placeholder="23:00" style="width:62px;background:#11131a;color:#e5e7eb;border:1px solid #2a2e3b;border-radius:6px;padding:3px 6px;" />
+              <span>—</span>
+              <input type="text" id="behDndEnd" placeholder="08:00" style="width:62px;background:#11131a;color:#e5e7eb;border:1px solid #2a2e3b;border-radius:6px;padding:3px 6px;" />
+              <button class="btn" id="savePetBehaviorBtn" style="padding:3px 10px;font-size:11px;">保存行为设置</button>
+              <span id="petBehaviorStatus" style="font-size:11px;color:#9ca3af;"></span>
+            </div>
+          </div>
+        </details>
+
+        <details class="set-group">
+          <summary>💛 陪伴统计<span class="set-sub" id="growthDaysSub">本机记录，不上传</span></summary>
+          <div class="set-group-body">
+            <div id="growthStatsCard" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;">
+              <div style="background:#1c1e26;border:1px solid #2a2e3b;border-radius:8px;padding:8px;">
+                <div style="font-size:16px;font-weight:700;color:#38bdf8;" id="gDaysTotal">--</div>
+                <div style="font-size:10px;color:#9ca3af;">陪伴天数</div>
+              </div>
+              <div style="background:#1c1e26;border:1px solid #2a2e3b;border-radius:8px;padding:8px;">
+                <div style="font-size:16px;font-weight:700;color:#34d399;" id="gTasksDone">--</div>
+                <div style="font-size:10px;color:#9ca3af;">完成任务</div>
+              </div>
+              <div style="background:#1c1e26;border:1px solid #2a2e3b;border-radius:8px;padding:8px;">
+                <div style="font-size:16px;font-weight:700;color:#fb7185;" id="gPets">--</div>
+                <div style="font-size:10px;color:#9ca3af;">摸头次数</div>
+              </div>
+              <div style="background:#1c1e26;border:1px solid #2a2e3b;border-radius:8px;padding:8px;">
+                <div style="font-size:16px;font-weight:700;color:#fbbf24;" id="gWaitingJumps">--</div>
+                <div style="font-size:10px;color:#9ca3af;">接住提问</div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="set-group">
+          <summary>⏰ 早间 5h 额度预热<span class="set-sub">定时预热订阅额度窗口</span></summary>
+          <div class="set-group-body">
+            <div style="display:flex;justify-content:flex-end;">
+              <button class="btn" id="redetectPreheatBtn" style="padding:3px 8px;font-size:11px;">🔄 重新检测</button>
+            </div>
+            <div id="preheatList" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="color:#6b7280;font-size:11px;">正在检测带 5 小时限额的订阅...</div>
+            </div>
+          </div>
+        </details>
+
+        <details class="set-group">
+          <summary>🖥️ 启动与运行<span class="set-sub">开机自启 / 退出</span></summary>
+          <div class="set-group-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <label class="check-row">
+                <input type="checkbox" id="openAtLoginChk" />
+                <span>开机自动启动 CC Pet</span>
+                <span id="openAtLoginStatus" style="font-size:11px;color:#9ca3af;font-weight:400;"></span>
+              </label>
+              <button class="btn" id="quitAppBtn" style="color:#fda4af;border-color:#4c1d24;">退出 CC Pet</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cleanup Confirm Modal -->
+  <div class="modal-backdrop" id="cleanupConfirmModal">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-head">
+        <span>🧹 确认清理</span>
+        <button class="btn btn-icon" id="closeCleanupModal">✕</button>
+      </div>
+      <div class="modal-body" id="cleanupConfirmBody" style="font-size:12.5px;color:#e5e7eb;gap:10px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid #262a36;">
+        <button class="btn" id="cancelCleanupConfirmBtn">取消</button>
+        <button class="btn" id="execCleanupConfirmBtn" style="background:#dc2626;border-color:#ef4444;color:#fff;">确认清理</button>
+      </div>
+    </div>
+  </div>
+
+  <dialog class="vendor-switch" id="switchProviderDialog" aria-labelledby="switchTitle">
+    <div class="modal-head">
+      <span id="switchTitle">更换厂商</span>
+      <button class="btn btn-icon" id="closeSwitchProvider" aria-label="关闭">✕</button>
+    </div>
+    <div class="switch-apps" id="switchApps" aria-label="目标客户端"></div>
+    <div class="switch-options" id="switchOptions" role="radiogroup" aria-label="已保存的厂商"></div>
+    <div class="switch-info">
+      <div id="switchNote"></div>
+      <code id="switchConfigPath"></code>
+      <div id="switchProviderError" role="alert"></div>
+    </div>
+    <div class="switch-actions">
+      <button class="btn" id="switchAddProvider">+ 添加供应商</button>
+      <button class="btn" id="cancelSwitchProvider">取消</button>
+      <button class="btn btn-primary-mini" id="confirmSwitchProvider" disabled>确认切换</button>
+    </div>
+  </dialog>
+
+  <!-- Add Provider Modal -->
+  <div class="modal-backdrop" id="addProviderModal">
+    <div class="modal-card" style="max-width:480px;">
+      <div class="modal-head">
+        <span>➕ 添加供应商</span>
+        <button class="btn btn-icon" id="closeAddProviderModal">✕</button>
+      </div>
+      <div class="modal-body" style="max-height:72vh;overflow-y:auto;">
+        <div class="form-grid">
+          <div class="form-row">
+            <div class="form-label"><span>应用类型</span></div>
+            <div class="preset-chips" id="provAppChips">
+              <button type="button" class="preset-chip active" data-prov-app="claude">Claude Code</button>
+              <button type="button" class="preset-chip" data-prov-app="codex">Codex</button>
+              <button type="button" class="preset-chip" data-prov-app="gemini">Gemini CLI</button>
+              <button type="button" class="preset-chip" data-prov-app="opencode">OpenCode</button>
+              <button type="button" class="preset-chip" data-prov-app="agy">Antigravity</button>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-label"><span>厂商模板</span></div>
+            <div class="preset-chips" id="provPresetChips"></div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <div class="form-label"><span>供应商名称 *</span></div>
+              <input class="form-input" id="provNameInput" placeholder="例如：智谱 GLM / DeepSeek" />
+            </div>
+            <div class="form-row">
+              <div class="form-label"><span>官网链接（可选）</span></div>
+              <input class="form-input" id="provWebsiteInput" placeholder="https://..." />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-label"><span>API Key / Token（官方 OAuth 可留空）</span></div>
+            <div class="input-with-btn">
+              <input class="form-input" id="provApiKeyInput" type="password" placeholder="sk-..." autocomplete="off" />
+              <button type="button" class="mini-btn" id="toggleProvKeyVis">显示</button>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-label"><span>API Base URL（官方默认可留空）</span></div>
+            <input class="form-input" id="provBaseUrlInput" placeholder="https://api.example.com/anthropic" />
+          </div>
+          <div class="form-row">
+            <div class="form-label"><span id="provModelLabel">默认模型（可选）</span></div>
+            <div class="model-picker" data-model-picker="provModelInput"><input class="form-input" id="provModelInput" placeholder="例如：claude-sonnet-4-5 / glm-4.7 / deepseek-chat"  autocomplete="off" /><button type="button" class="model-picker-toggle" tabindex="-1" title="选择模型">▼</button><div class="dd-menu"></div></div>
+          </div>
+          <details id="provClaudeModelsDetails" style="background:#16181e;border:1px solid #242733;border-radius:6px;padding:7px 9px;">
+            <summary style="font-size:11px;color:#9ca3af;cursor:pointer;">Claude 分级模型映射（可选：Haiku / Sonnet / Opus）</summary>
+            <div class="form-grid" style="margin-top:8px;">
+              <div class="form-row">
+                <div class="form-label"><span>Haiku 默认模型</span></div>
+                <div class="model-picker" data-model-picker="provHaikuInput"><input class="form-input" id="provHaikuInput" placeholder="ANTHROPIC_DEFAULT_HAIKU_MODEL"  autocomplete="off" /><button type="button" class="model-picker-toggle" tabindex="-1" title="选择模型">▼</button><div class="dd-menu"></div></div>
+              </div>
+              <div class="form-row">
+                <div class="form-label"><span>Sonnet 默认模型</span></div>
+                <div class="model-picker" data-model-picker="provSonnetInput"><input class="form-input" id="provSonnetInput" placeholder="ANTHROPIC_DEFAULT_SONNET_MODEL"  autocomplete="off" /><button type="button" class="model-picker-toggle" tabindex="-1" title="选择模型">▼</button><div class="dd-menu"></div></div>
+              </div>
+              <div class="form-row">
+                <div class="form-label"><span>Opus 默认模型</span></div>
+                <div class="model-picker" data-model-picker="provOpusInput"><input class="form-input" id="provOpusInput" placeholder="ANTHROPIC_DEFAULT_OPUS_MODEL"  autocomplete="off" /><button type="button" class="model-picker-toggle" tabindex="-1" title="选择模型">▼</button><div class="dd-menu"></div></div>
+              </div>
+            </div>
+          </details>
+          <div class="form-row">
+            <div class="form-label"><span>备注（可选）</span></div>
+            <input class="form-input" id="provNotesInput" placeholder="例如：主用账号 / 按量付费" />
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#e5e7eb;cursor:pointer;">
+            <input type="checkbox" id="provSetCurrentChk" />
+            <span>保存后立即切换，自动备份并写入该客户端的配置</span>
+          </label>
+          <div id="providerConfigHelp" class="section-label"></div>
+          <div id="addProviderError" style="font-size:11px;color:#f87171;display:none;"></div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid #262a36;">
+        <button class="btn" id="cancelAddProviderBtn">取消</button>
+        <button class="btn" id="submitAddProviderBtn" style="background:#2563eb;border-color:#3b82f6;color:#fff;">保存并添加</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (!window.ccPetAPI) {
+      const listeners = {
+        'dashboard-updated': new Set(),
+        'panel-shown': new Set(),
+        'open-pet-settings': new Set(),
+        'open-cleanup': new Set(),
+        'open-error': new Set(),
+        'agy-quota-synced': new Set(),
+        'preheat-status': new Set(),
+        'cleanup-progress': new Set(),
+        'cleanup-scan-done': new Set(),
+        'cleanup-delete-progress': new Set(),
+        'cleanup-delete-done': new Set(),
+        'cleanup-patrol': new Set(),
+      };
+      const es = new EventSource('/api/events');
+      for (const evtName of Object.keys(listeners)) {
+        es.addEventListener(evtName, (e) => {
+          let payload;
+          try { payload = e.data ? JSON.parse(e.data) : undefined; } catch { payload = undefined; }
+          listeners[evtName].forEach((cb) => cb(payload));
+        });
+      }
+      const post = async (url, body) => {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: body === undefined ? '{}' : JSON.stringify(body),
+        });
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`;
+          try { const j = await res.json(); if (j?.error) msg = j.error; } catch {}
+          throw Object.assign(new Error(msg), { status: res.status });
+        }
+        return res.json();
+      };
+      const onEvt = (name, cb) => {
+        listeners[name].add(cb);
+        return () => listeners[name].delete(cb);
+      };
+      window.ccPetAPI = {
+        getDashboardData: (range) => post('/api/get-dashboard-data', { range }),
+        fetchLiveUsage: (providerId, appType) => post('/api/fetch-live-usage', { providerId, appType }),
+        setPetApp: (appId) => post('/api/set-pet-app', { appId }),
+        togglePanel: () => post('/api/toggle-panel'),
+        hidePanel: () => post('/api/hide-panel'),
+        getPetConfig: () => post('/api/get-pet-config'),
+        pickPetImage: () => post('/api/pick-pet-image'),
+        readFileAsDataUrl: (filePath) => post('/api/read-file-as-data-url', { filePath }),
+        saveCustomPet: (payload) => post('/api/save-custom-pet', payload),
+        resetDefaultPet: () => post('/api/reset-default-pet'),
+        restartPet: () => post('/api/restart-pet'),
+        getAppSettings: () => post('/api/get-app-settings'),
+        setPetBehavior: (payload) => post('/api/set-pet-behavior', payload),
+        setOpenAtLogin: (enabled) => post('/api/set-open-at-login', { enabled }),
+        getPreheatConfig: () => post('/api/get-preheat-config'),
+        setPreheatConfig: (payload) => post('/api/set-preheat-config', payload),
+        preheatNow: (key) => post('/api/preheat-now', { key }),
+        redetectPreheatTargets: () => post('/api/redetect-preheat-targets'),
+        quitApp: () => post('/api/quit-app'),
+        checkLogin: (deep) => post('/api/check-login', { deep: Boolean(deep) }),
+        listProviders: () => post('/api/providers/list'),
+        addProvider: (payload) => post('/api/providers/add', payload),
+        switchProvider: (id, appType) => post('/api/providers/switch', { id, appType }),
+        deleteProvider: (id, appType) => post('/api/providers/delete', { id, appType }),
+        cleanupGetRules: () => post('/api/cleanup/get-rules'),
+        cleanupScan: (payload) => post('/api/cleanup/scan', payload),
+        cleanupCancel: (scanId) => post('/api/cleanup/cancel', { scanId }),
+        cleanupGetResult: (payload) => post('/api/cleanup/get-result', payload),
+        cleanupDelete: (payload) => post('/api/cleanup/delete', payload),
+        cleanupGetSettings: () => post('/api/cleanup/get-settings'),
+        cleanupSetSettings: (payload) => post('/api/cleanup/set-settings', payload),
+        cleanupGetHistory: () => post('/api/cleanup/get-history'),
+        onDataUpdated: (cb) => onEvt('dashboard-updated', cb),
+        onPanelShown: (cb) => onEvt('panel-shown', cb),
+        onOpenPetSettings: (cb) => onEvt('open-pet-settings', cb),
+        onOpenCleanup: (cb) => onEvt('open-cleanup', cb),
+        onOpenError: (cb) => onEvt('open-error', cb),
+        onAgyQuotaSynced: (cb) => onEvt('agy-quota-synced', cb),
+        onPreheatStatus: (cb) => onEvt('preheat-status', cb),
+        onCleanupProgress: (cb) => onEvt('cleanup-progress', cb),
+        onCleanupScanDone: (cb) => onEvt('cleanup-scan-done', cb),
+        onCleanupDeleteProgress: (cb) => onEvt('cleanup-delete-progress', cb),
+        onCleanupDeleteDone: (cb) => onEvt('cleanup-delete-done', cb),
+      };
+    }
+
+    let currentRange = 'today';
+    let currentAppFilter = 'all';
+    let currentTab = 'logs';
+    let latestData = null;
+    let supportsManagement = false;
+    let providerApiReady = false;
+    let providerNotice = '';
+    let backendNote = '正在检查可用功能…';
+    let liveUsageMap = {};
+    const expandedProviders = new Set();
+    let initializedExpand = false;
+
+    const APP_COLORS = {
+      codex: '#f8fafc',
+      agy: '#3b82f6',
+      claude: '#f97316',
+      'claude-desktop': '#f97316',
+      opencode: '#a855f7',
+      zcode: '#ec4899',
+      gemini: '#06b6d4',
+      openclaw: '#ef4444',
+    };
+
+    const APP_NAMES = {
+      codex: 'Codex',
+      agy: 'Antigravity',
+      claude: 'Claude',
+      'claude-desktop': 'Claude Desktop',
+      opencode: 'OpenCode',
+      zcode: 'ZCode',
+      gemini: 'Gemini',
+      openclaw: 'OpenClaw',
+    };
+
+    // Never rejects, so a failed request shows "查询失败" instead of a card stuck on "查询中"
+    function fetchLiveUsageSafe(providerId, appType) {
+      return window.ccPetAPI
+        .fetchLiveUsage(providerId, appType)
+        .then((res) => res || { ok: false, error: '无返回数据' })
+        .catch((err) => ({ ok: false, error: err?.message || String(err) }));
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatNum(n) {
+      if (n === null || n === undefined) return '0';
+      const v = Number(n);
+      if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+      if (v >= 1e4) return `${(v / 1e3).toFixed(1)}K`;
+      if (v >= 1e3) return v.toLocaleString();
+      return String(v);
+    }
+
+    function formatTimeHMS(sec) {
+      if (!sec) return '--:--:--';
+      const d = new Date(sec * 1000);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    }
+
+    function formatResetIn(resetsAt, usedPercent) {
+      const t = Number(resetsAt);
+      if (!t) return Number(usedPercent) === 0 ? '未触发' : '';
+      const diff = t - Date.now();
+      if (diff <= 0) return '即将更新';
+      const d = new Date(t);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const mins = Math.round(diff / 60000);
+      if (mins < 60) return `${hh}:${mm}更新 · ${mins}m后`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return `${hh}:${mm}更新 · ${hours}h${mins % 60 ? `${mins % 60}m` : ''}后`;
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      const da = String(d.getDate()).padStart(2, '0');
+      return `${mo}-${da} ${hh}:${mm} · ${Math.floor(hours / 24)}天${hours % 24 ? `${hours % 24}h` : ''}后`;
+    }
+
+    function inferWindowMs(w) {
+      if (w && w.windowMs) return Number(w.windowMs);
+      const hint = `${w?.key || ''} ${w?.label || ''}`;
+      if (/5h|5小时/i.test(hint)) return 5 * 3600 * 1000;
+      if (/周|7d|weekly/i.test(hint)) return 7 * 86400 * 1000;
+      return null;
+    }
+
+    function computeWindowPace(w, usedOverride = null) {
+      const used = Math.max(0, Math.min(100, Number(usedOverride ?? w?.usedPercent ?? 0)));
+      const resetMs = Number(w?.resetsAt || w?.nextResetTime || 0);
+      const winMs = inferWindowMs(w);
+      const now = Date.now();
+      if (!resetMs || !winMs || resetMs <= now) {
+        let status = used === 0 ? 'slow' : 'normal';
+        let label = used === 0 ? '充裕' : '';
+        if (used >= 90) { status = 'danger'; label = '告急'; }
+        else if (used >= 70) { status = 'fast'; label = '偏高'; }
+        return { usedPercent: used, timePercent: null, delta: null, status, label };
+      }
+      const remMs = Math.max(0, resetMs - now);
+      const elapsedMs = Math.max(0, Math.min(winMs, winMs - remMs));
+      const timePercent = Math.round((elapsedMs / winMs) * 1000) / 10;
+      const delta = Math.round((used - timePercent) * 10) / 10;
+      let status = 'normal';
+      let label = '适中';
+      if (used >= 90 || (used >= 75 && delta >= 15) || delta >= 30) {
+        status = 'danger';
+        label = used >= 90 ? '告急' : '过快';
+      } else if (delta >= 12) {
+        status = 'fast';
+        label = '过快';
+      } else if (used === 0 || delta <= -12) {
+        status = 'slow';
+        label = used === 0 ? '充裕' : '偏慢';
+      }
+      return { usedPercent: used, timePercent, delta, status, label };
+    }
+
+    function renderPaceBar(used, pace) {
+      const usedW = used > 0 ? Math.min(100, Math.max(2, used)) : 0;
+      const hasTime = pace && pace.timePercent !== null && pace.timePercent !== undefined;
+      const timeW = hasTime ? Math.min(100, Math.max(0, pace.timePercent)) : 0;
+      const cls = pace?.status || (used >= 90 ? 'danger' : used >= 70 ? 'fast' : 'normal');
+      const showOvershoot = hasTime && (cls === 'fast' || cls === 'danger') && usedW > timeW + 1;
+      const overshootLeft = timeW;
+      const overshootW = Math.max(0, usedW - timeW);
+      return `
+        <div class="bar-track" title="${hasTime ? `已用 ${used}% · 时间已过 ${timeW}%` : `已用 ${used}%`}">
+          ${hasTime ? `<div class="bar-time-fill" style="width:${timeW}%"></div>` : ''}
+          <div class="bar-fill ${cls}" style="width:${usedW}%"></div>
+          ${showOvershoot ? `<div class="bar-overshoot ${cls}" style="left:${overshootLeft}%;width:${overshootW}%"></div>` : ''}
+          ${hasTime ? `<div class="bar-time-tick" style="left:${timeW}%"></div>` : ''}
+        </div>
+      `;
+    }
+
+    function formatTtft(ms) {
+      if (ms === null || ms === undefined) return '—';
+      if (ms >= 1000) return `≈${(ms / 1000).toFixed(1)}s`;
+      return `≈${Math.round(ms)}ms`;
+    }
+
+    function renderAppFilters(data) {
+      const apps = new Set();
+      (data.recentLogs || []).forEach((l) => apps.add(l.appType));
+      (data.models || []).forEach((m) => apps.add(m.appType));
+      if (currentTab === 'providers') {
+        (data.subscriptions || []).filter(s => s.category !== 'history').forEach(s => apps.add(s.appType));
+      }
+      const container = document.getElementById('appFilters');
+
+      const btns = [
+        `<button class="app-chip ${currentAppFilter === 'all' ? 'active' : ''}" data-app="all">全部</button>`,
+      ];
+      for (const app of apps) {
+        const color = APP_COLORS[app] || '#9ca3af';
+        const label = APP_NAMES[app] || app;
+        btns.push(
+          `<button class="app-chip ${currentAppFilter === app ? 'active' : ''}" data-app="${escapeHtml(app)}">
+            <span class="app-dot" style="background:${color}"></span>${escapeHtml(label)}
+          </button>`
+        );
+      }
+      container.innerHTML = btns.join('');
+    }
+
+    // 模型汇总: per-model token totals for the selected time range + app filter (was the 模型 tab)
+    let modelSummaryOpen = true;
+    function renderModelSummaryHtml(models) {
+      const list = (currentAppFilter === 'all' ? models : models.filter((m) => m.appType === currentAppFilter))
+        .slice()
+        .sort((a, b) => (b.totalTokens || 0) - (a.totalTokens || 0));
+      if (!list.length) return '';
+      const totalTok = list.reduce((s, m) => s + (m.totalTokens || 0), 0);
+      const totalReq = list.reduce((s, m) => s + (m.requests || 0), 0);
+      const scopeLabel = currentAppFilter === 'all' ? '全部应用' : (APP_NAMES[currentAppFilter] || currentAppFilter);
+      const rows = list.map((m) => {
+        const color = APP_COLORS[m.appType] || '#9ca3af';
+        const share = totalTok > 0 ? (m.totalTokens || 0) / totalTok * 100 : 0;
+        const shareText = share >= 10 ? Math.round(share) : Math.round(share * 10) / 10;
+        const appTag = currentAppFilter === 'all'
+          ? `<span class="tag" style="flex-shrink:0;">${escapeHtml(m.appLabel || APP_NAMES[m.appType] || m.appType)}</span>`
+          : '';
+        return `
+          <div class="model-row">
+            <div class="m-name"><span class="app-dot" style="background:${color}"></span><span class="n" title="${escapeHtml(m.model)}">${escapeHtml(m.model)}</span>${appTag}</div>
+            <div class="r">${(m.requests || 0).toLocaleString()}</div>
+            <div class="m-tok">
+              <div class="top"><b>${formatNum(m.totalTokens)}</b><span>${shareText}%</span></div>
+              <div class="share-track"><div class="share-fill" style="width:${share.toFixed(1)}%;background:${color === '#f8fafc' ? '#cbd5e1' : color};"></div></div>
+            </div>
+            <div class="m-split" title="新增输入 / 输出 / 缓存命中">入 ${formatNum(m.newInputTokens)} · 出 ${formatNum(m.outputTokens)} · 缓存 ${formatNum(m.cacheReadTokens)}</div>
+            <div class="r ${m.avgTokPerSec ? '' : 'td-muted'}">${m.avgTokPerSec ? `${m.avgTokPerSec} t/s` : '—'}</div>
+            <div class="r ${m.avgTtftMs ? '' : 'td-muted'}">${formatTtft(m.avgTtftMs)}</div>
+          </div>`;
+      }).join('');
+      return `
+        <div class="model-sum ${modelSummaryOpen ? 'open' : ''}">
+          <div class="model-sum-head" data-toggle-model-sum>
+            <span class="chev">▸</span>
+            <span class="title">模型汇总 · ${escapeHtml(scopeLabel)}</span>
+            <span class="totals"><b>${list.length}</b> 个模型 · <b>${totalReq.toLocaleString()}</b> 次 · <b>${formatNum(totalTok)}</b> tok</span>
+          </div>
+          <div class="model-sum-body">
+            <div class="model-row head"><div>模型</div><div class="r">请求</div><div>总 token / 占比</div><div>输入 · 输出 · 缓存</div><div class="r">速度</div><div class="r">首字</div></div>
+            ${rows}
+          </div>
+        </div>`;
+    }
+
+    function renderLogsTable(logs, models = []) {
+      // Backend sends the newest 200 per app (newest first); "全部" shows the newest 200 overall.
+      const filtered = currentAppFilter === 'all' ? logs.slice(0, 200) : logs.filter((l) => l.appType === currentAppFilter);
+      const summaryHtml = renderModelSummaryHtml(models);
+      if (!filtered.length) {
+        const emptyText = summaryHtml && logs.length
+          ? `最近 ${logs.length} 条请求里没有该应用的记录（以上汇总按所选时间范围统计）`
+          : '当前筛选条件下暂无请求日志';
+        document.getElementById('mainBody').innerHTML = `${summaryHtml}<div class="empty">${emptyText}</div>`;
+        return;
+      }
+
+      const rowsHtml = filtered
+        .map((l) => {
+          const color = APP_COLORS[l.appType] || '#9ca3af';
+          const speed = l.tokPerSec ? `≈${l.tokPerSec} tok/s` : '—';
+          const ttft = formatTtft(l.firstTokenMs);
+          return `
+            <tr>
+              <td class="td-time">${formatTimeHMS(l.createdAt)}</td>
+              <td><span class="app-cell"><span class="app-dot" style="background:${color}"></span>${escapeHtml(l.appLabel || l.appType)}</span></td>
+              <td class="td-muted">${escapeHtml(l.providerLabel || '会话日志')}</td>
+              <td class="td-model">${escapeHtml(l.model || 'unknown')}</td>
+              <td>${formatNum(l.newInputTokens)}</td>
+              <td>${formatNum(l.outputTokens)}</td>
+              <td>${formatNum(l.cacheReadTokens)}</td>
+              <td class="${l.tokPerSec ? '' : 'td-muted'}">${speed}</td>
+              <td class="${l.firstTokenMs ? 'td-ttft' : 'td-muted'}">${ttft}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      document.getElementById('mainBody').innerHTML = `
+        ${summaryHtml}
+        <div class="logs-caption">最近请求 · ${filtered.length} 条</div>
+        <table class="cc-table">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>应用</th>
+              <th>供应商</th>
+              <th>模型</th>
+              <th>新增输入</th>
+              <th>输出</th>
+              <th>缓存命中</th>
+              <th>速度</th>
+              <th>首字</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
+    }
+
+    function findMatchingLoginItem(sub, loginItems) {
+      if (!Array.isArray(loginItems) || !loginItems.length) return null;
+      const exactId = `provider:${sub.appType}:${sub.id}`;
+      const exact = loginItems.find((it) => it.id === exactId);
+      if (exact) return exact;
+      if (sub.appType === 'claude' && (sub.liveQuotaKind === 'claude_oauth' || sub.category === 'official')) {
+        // Rust backend reports this login as `claude-code`; the old Node backend used `claude`.
+        return loginItems.find((it) => it.id === 'claude-code' || it.id === 'claude') || null;
+      }
+      if (sub.appType === 'codex' && (sub.liveQuotaKind === 'codex_oauth' || sub.category === 'official')) {
+        return loginItems.find((it) => it.id === 'codex') || null;
+      }
+      if (sub.appType === 'agy') {
+        return loginItems.find((it) => it.id === 'agy') || null;
+      }
+      return null;
+    }
+
+    function renderLoginInlineHtml(it) {
+      if (!it) return '';
+      const st = escapeHtml(it.status || 'unknown');
+      const details = (it.details || []).filter(Boolean)
+        .map((t) => `<div class="login-detail">${escapeHtml(t)}</div>`)
+        .join('');
+      return `
+        <div class="login-inline st-${st}">
+          <div class="login-head">
+            <span style="font-size:11px;font-weight:600;color:#cbd5e1;">登录校验：${escapeHtml(it.name || '')}</span>
+            <span class="login-status st-${st}">${escapeHtml(it.statusLabel || it.status)}</span>
+          </div>
+          <div class="login-text">${escapeHtml(it.statusText || '')}</div>
+          ${details}
+          ${it.hint ? `<div class="login-hint">${escapeHtml(it.hint)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderProviders(subs) {
+      const configuredApps = new Set(
+        subs.filter(s => s.category !== 'session' && s.category !== 'history').map(s => s.appType)
+      );
+      const filtered = subs.filter(s => s.category !== 'history'
+        && !(s.category === 'session' && configuredApps.has(s.appType))
+        && (currentAppFilter === 'all' || s.appType === currentAppFilter));
+      const d = loginState.data;
+      const loginItems = Array.isArray(d?.items) ? d.items : [];
+      const busyText = loginState.loading ? (loginState.deep ? '正在在线校验（Antigravity 最长约 30 秒）…' : '正在检查登录状态…') : '';
+      const metaText = busyText || (d
+        ? `登录状态：${d.deep ? '在线校验' : '本地检查'} · ${formatCheckedAt(d.checkedAt)}`
+        : '登录状态：尚未检查');
+      const disabled = loginState.loading ? 'disabled style="opacity:.5;cursor:default"' : '';
+      const toolbarHtml = `
+        <div class="prov-toolbar">
+          <div class="left">
+            <span>${escapeHtml(metaText)}</span>
+            ${loginState.error ? `<span style="color:#f87171;">(${escapeHtml(loginState.error)})</span>` : ''}
+          </div>
+          <div class="actions">
+            <button class="mini-btn" data-login-action="quick" ${disabled}>本地检查</button>
+            <button class="mini-btn" data-login-action="deep" ${disabled}>在线校验</button>
+            ${providerApiReady
+              ? '<button class="mini-btn" id="openAddProviderBtn">+ 添加供应商</button><button class="mini-btn btn-primary-mini" id="openSwitchProviderBtn">更换厂商</button>'
+              : `<span>${escapeHtml(backendNote)}</span>`}
+          </div>
+        </div>
+      `;
+
+      const noticeHtml = providerNotice
+        ? `<div id="providerNotice" role="status"><button class="btn btn-icon" id="dismissProviderNotice" aria-label="关闭提示">✕</button>${providerNotice}</div>`
+        : '';
+      if (!initializedExpand && filtered.length) {
+        initializedExpand = true;
+        const cur = filtered.filter((s) => s.isCurrent);
+        (cur.length ? cur : [filtered[0]]).forEach((s) => expandedProviders.add(s.key));
+      }
+
+      const matchedLoginIds = new Set();
+
+      const cardsHtml = filtered
+        .map((sub) => {
+          const live = liveUsageMap[sub.key];
+          const isOpen = expandedProviders.has(sub.key);
+          const loginItem = findMatchingLoginItem(sub, loginItems);
+          if (loginItem?.id) matchedLoginIds.add(loginItem.id);
+          const loginPill = loginItem
+            ? `<span class="login-status st-${escapeHtml(loginItem.status || 'unknown')}">${escapeHtml(loginItem.statusLabel || loginItem.status)}</span>`
+            : '';
+
+          const liveWins = live?.ok && Array.isArray(live.usage?.windows) ? live.usage.windows : [];
+          const primaryWin = liveWins.find((w) => /5h|5小时/i.test(`${w.key || ''} ${w.label || ''}`)) || liveWins[0] || null;
+          const livePct = live?.ok && live.usage?.usedPercent !== null && live.usage?.usedPercent !== undefined
+            ? Number(live.usage.usedPercent)
+            : null;
+          const expiredSnapshot = win => live?.usage?.kind === 'claude_oauth'
+            && !!win?.resetsAt && Number(win.resetsAt) <= Date.now();
+          const pct = expiredSnapshot(primaryWin) ? null : livePct;
+          const primaryPace = pct !== null ? computeWindowPace(primaryWin || {}, pct) : null;
+          const primaryReset = primaryWin ? formatResetIn(primaryWin.resetsAt || primaryWin.nextResetTime, pct) : '';
+          const planBadge = live?.ok && live.usage?.planLevel
+            ? `<span class="tag">${escapeHtml(String(live.usage.planLevel).toUpperCase())}</span>`
+            : '';
+
+          let headerStatusHtml = sub.hasUsageScript
+            ? '<span class="prov-pct muted">未查询</span>'
+            : (sub.isHealthy === false
+              ? '<span class="prov-pct warn">异常</span>'
+              : `<span class="prov-pct muted">${escapeHtml(sub.category || 'custom')}</span>`);
+          if (live?.pending) {
+            headerStatusHtml = '<span class="prov-pct muted">查询中...</span>';
+          } else if (live && !live.ok) {
+            headerStatusHtml = '<span class="prov-pct warn">查询失败</span>';
+          } else if (expiredSnapshot(primaryWin)) {
+            headerStatusHtml = '<span class="prov-pct muted">额度快照已过期</span>';
+          } else if (pct !== null) {
+            const rem = Math.max(0, Math.round((100 - pct) * 10) / 10);
+            const pctCls = primaryPace?.status === 'danger' ? 'danger' : primaryPace?.status === 'fast' ? 'warn' : '';
+            const resetChip = primaryReset ? `<span class="win-reset">${escapeHtml(primaryReset)}</span>` : '';
+            const paceChip = primaryPace?.label ? `<span class="pace-tag ${primaryPace.status}">${escapeHtml(primaryPace.label)}</span>` : '';
+            headerStatusHtml = `${resetChip}${paceChip}<span class="prov-pct ${pctCls}">已用 ${pct}% · 剩 ${rem}%</span>`;
+          } else if (live?.ok) {
+            headerStatusHtml = '<span class="prov-pct">已连接</span>';
+          }
+
+          let dropdownBody = '';
+          if (live?.pending) {
+            dropdownBody = '<div class="prov-status-text">正在获取实时额度...</div>';
+          } else if (live && !live.ok) {
+            dropdownBody = `<div class="prov-error">${escapeHtml(live.error || '查询失败')}</div>`;
+          } else if (live?.ok && liveWins.length) {
+            const rows = liveWins
+              .map((w) => {
+                if (expiredSnapshot(w)) {
+                  return `<div class="win-item"><div class="win-row"><span class="win-label">${escapeHtml(w.label)}</span><span class="win-reset">快照已过期，请刷新额度</span></div></div>`;
+                }
+                const used = w.usedPercent !== undefined && w.usedPercent !== null
+                  ? Number(w.usedPercent)
+                  : w.remainingPercent !== undefined && w.remainingPercent !== null
+                    ? Math.max(0, 100 - Number(w.remainingPercent))
+                    : 0;
+                const rem = w.remainingPercent !== undefined && w.remainingPercent !== null
+                  ? Number(w.remainingPercent)
+                  : Math.max(0, Math.round((100 - used) * 10) / 10);
+                const pace = computeWindowPace(w, used);
+                const reset = formatResetIn(w.resetsAt || w.nextResetTime, used);
+                return `
+                  <div class="win-item">
+                    <div class="win-row">
+                      <span class="win-label">${escapeHtml(w.label)}</span>
+                      <span class="win-nums">
+                        ${reset ? `<span class="win-reset">${escapeHtml(reset)}</span>` : ''}
+                        ${pace.label ? `<span class="pace-tag ${pace.status}">${escapeHtml(pace.label)}</span>` : ''}
+                        <span>已用 <b>${used}%</b> / 剩 <b>${rem}%</b></span>
+                      </span>
+                    </div>
+                    ${renderPaceBar(used, pace)}
+                  </div>
+                `;
+              })
+              .join('');
+            const staleNote = (() => {
+              if (live.usage?.stale) return '<div class="prov-status-text">当前显示上次成功查询的快照</div>';
+              if (live.usage?.kind !== 'agy_statusline' || !live.usage?.updatedAt) return '';
+              const ageMs = Date.now() - Number(live.usage.updatedAt);
+              if (ageMs < 5 * 60 * 1000) return '';
+              const dt = new Date(Number(live.usage.updatedAt));
+              const ts = `${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+              return `<div style="margin-top:6px;font-size:10px;color:#fbbf24;">⏱ 快照时间 ${ts}（点击「刷新额度」将运行 agy -p /usage 拉取最新额度）</div>`;
+            })();
+            dropdownBody = `<div class="win-list">${rows}</div>${staleNote}`;
+          } else if (live?.ok) {
+            dropdownBody = `<div class="prov-status-text">${escapeHtml(live.usage?.summaryText || '已连接')}</div>`;
+          } else if (sub.category === 'history') {
+            dropdownBody = '<div class="prov-status-text">此供应商已不在当前配置中，仅显示历史用量。</div>';
+          } else if (sub.hasUsageScript) {
+            dropdownBody = '<div class="prov-status-text">点击右侧「刷新额度」获取最新订阅用量</div>';
+          } else if (sub.isHealthy === false && sub.lastError) {
+            dropdownBody = `<div class="prov-error">${escapeHtml(sub.lastError)}</div>`;
+          } else {
+            const siteText = sub.websiteUrl ? `官网：${sub.websiteUrl}` : '已配置的 API 供应商';
+            dropdownBody = `<div class="prov-status-text">${escapeHtml(siteText)}</div>`;
+          }
+
+          const loginInlineHtml = renderLoginInlineHtml(loginItem);
+          const syncTs = live?.usage?.updatedAt || live?.fetchedAt || null;
+          const syncLabel = syncTs ? ` · 更新于 ${formatTimeHMS(Math.floor(Number(syncTs) / 1000))}` : '';
+          const canDelete = providerApiReady && sub.id && !sub.id.startsWith('_');
+          const canSwitch = canDelete && !sub.isCurrent;
+
+          return `
+            <div class="prov-card ${sub.isCurrent ? 'is-current' : ''} ${isOpen ? 'open' : ''}">
+              <div class="prov-head" data-toggle-prov="${escapeHtml(sub.key)}">
+                <div class="prov-top">
+                  <div class="prov-name-wrap">
+                    <span class="prov-chevron">▸</span>
+                    <span class="prov-name">${escapeHtml(sub.name)}</span>
+                    <span class="tag">${escapeHtml(APP_NAMES[sub.appType] || sub.appType)}</span>
+                    ${planBadge}
+                    ${sub.isCurrent ? '<span class="tag active">当前</span>' : ''}
+                    ${loginPill}
+                  </div>
+                  <div class="prov-right">
+                    ${headerStatusHtml}
+                    ${canSwitch ? `<button class="mini-btn" data-switch-prov="${escapeHtml(sub.id)}" data-app="${escapeHtml(sub.appType)}">切换</button>` : ''}
+                    ${canDelete ? `<button class="prov-del-x" title="删除该供应商" data-delete-prov="${escapeHtml(sub.id)}" data-app="${escapeHtml(sub.appType)}" data-name="${escapeHtml(sub.name)}">✕</button>` : ''}
+                  </div>
+                </div>
+                ${pct !== null ? renderPaceBar(pct, primaryPace) : '<div class="bar-track"><div class="bar-fill" style="width:0%"></div></div>'}
+              </div>
+              <div class="prov-dropdown">
+                ${dropdownBody}
+                ${loginInlineHtml}
+                <div class="prov-meta">
+                  <span>${sub.requests.toLocaleString()} 次 · ${formatNum(sub.totalTokens)} tok · 首字 ${formatTtft(sub.avgTtftMs)}${escapeHtml(syncLabel)}</span>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                    ${sub.hasUsageScript ? `<button class="mini-btn" data-live="${escapeHtml(sub.id)}" data-app="${escapeHtml(sub.appType)}" data-key="${escapeHtml(sub.key)}">刷新额度</button>` : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const remainingLogins = loginItems.filter((it) => {
+        if (matchedLoginIds.has(it.id)) return false;
+        if (currentAppFilter !== 'all' && it.appType && it.appType !== currentAppFilter) return false;
+        return true;
+      });
+
+      const extraLoginHtml = remainingLogins.length
+        ? `<div class="prov-section-title">工具 / 账号登录状态</div>` + remainingLogins.map((it) => {
+            const st = escapeHtml(it.status);
+            const details = (it.details || []).filter(Boolean)
+              .map((t) => `<div class="login-detail">${escapeHtml(t)}</div>`)
+              .join('');
+            return `
+              <div class="login-card st-${st} ${it.inUse ? '' : 'not-in-use'}">
+                <div class="login-head">
+                  <div class="prov-name-wrap">
+                    <span class="prov-name">${escapeHtml(it.name)}</span>
+                    ${it.inUse ? '' : '<span class="tag">未在使用</span>'}
+                    ${it.verifiedOnline ? '<span class="tag">已在线校验</span>' : ''}
+                  </div>
+                  <span class="login-status st-${st}">${escapeHtml(it.statusLabel || it.status)}</span>
+                </div>
+                <div class="login-text">${escapeHtml(it.statusText || '')}</div>
+                ${details}
+                ${it.hint ? `<div class="login-hint">${escapeHtml(it.hint)}</div>` : ''}
+              </div>`;
+          }).join('')
+        : '';
+
+      const hasAnyQuota = filtered.some((s) => s.liveQuotaKind);
+      const legendHtml = hasAnyQuota ? `
+        <div class="pace-legend">
+          <span class="pace-legend-item"><span class="pace-swatch" style="background:rgba(56,189,248,0.52)"></span>浅线：用得慢/充裕</span>
+          <span class="pace-legend-item"><span class="pace-swatch" style="background:#3b82f6"></span>适中</span>
+          <span class="pace-legend-item"><span class="pace-swatch" style="background:#ea580c"></span>深橙/红：用得过快</span>
+          <span class="pace-legend-item"><span style="display:inline-block;width:2px;height:8px;background:rgba(241,245,249,0.85)"></span>竖线：周期时间进度</span>
+        </div>
+      ` : '';
+
+      const emptyHtml = !filtered.length && !remainingLogins.length
+        ? `<div class="empty">暂无供应商配置${providerApiReady ? '，点击右上角「+ 添加供应商」新增' : ''}</div>`
+        : '';
+
+      document.getElementById('mainBody').innerHTML = `<div class="provider-list">${toolbarHtml}${noticeHtml}${legendHtml}${cardsHtml}${extraLoginHtml}${emptyHtml}</div>`;
+    }
+
+    // --- 登录状态 tab ---
+    const loginState = { data: null, loading: false, deep: false, error: null };
+
+    function formatCheckedAt(ts) {
+      if (!ts) return '';
+      return formatTimeHMS(Math.floor(Number(ts) / 1000));
+    }
+
+    function updateLoginCount() {
+      const el = document.getElementById('countLogin');
+      if (!loginState.data) {
+        el.textContent = loginState.loading ? '…' : '-';
+        el.style.cssText = '';
+        return;
+      }
+      const n = loginState.data.problems || 0;
+      el.textContent = n ? `${n} 个问题` : '正常';
+      el.style.cssText = n ? 'background:rgba(239,68,68,0.16);color:#f87171;' : 'background:rgba(34,197,94,0.14);color:#4ade80;';
+    }
+
+    async function loadLogin(deep) {
+      if (loginState.loading) return;
+      loginState.loading = true;
+      loginState.deep = Boolean(deep);
+      loginState.error = null;
+      updateLoginCount();
+      if (currentTab === 'providers' && latestData) renderProviders(latestData.subscriptions || []);
+      try {
+        loginState.data = await window.ccPetAPI.checkLogin(deep);
+      } catch (err) {
+        loginState.error = err?.message || String(err);
+      } finally {
+        loginState.loading = false;
+        updateLoginCount();
+        if (currentTab === 'providers' && latestData) renderProviders(latestData.subscriptions || []);
+      }
+    }
+
+    function renderAll(data) {
+      latestData = data;
+      if (!data || !data.ok) {
+        if (currentTab === 'providers') {
+          renderProviders([]);
+          return;
+        }
+        if (currentTab === 'cleanup') return;
+        document.getElementById('mainBody').innerHTML = `<div class="empty">${escapeHtml(data?.error || '读取用量数据失败')}</div>`;
+        return;
+      }
+
+      // Auto-fetch live quota for subscription providers (Zhipu, Codex, Claude, Gemini)
+      for (const sub of data.subscriptions) {
+        if (sub.hasUsageScript && !liveUsageMap[sub.key]) {
+          liveUsageMap[sub.key] = { pending: true };
+          fetchLiveUsageSafe(sub.id, sub.appType).then((res) => {
+            liveUsageMap[sub.key] = res;
+            if (latestData) renderAll(latestData);
+          });
+        }
+      }
+
+      const s = data.summary;
+      const rangeLabel = { today: '今日', '7d': '7天', '30d': '30天', all: '全部' }[currentRange] || '';
+      document.getElementById('summaryUsage').innerHTML = `${rangeLabel} <b>${s.totalRequests.toLocaleString()} 次 · ${formatNum(s.totalTokens)} tok</b>`;
+      document.getElementById('summaryTtft').innerHTML = `平均首字 <b>${formatTtft(s.avgTtftMs)}</b>`;
+      document.getElementById('syncText').textContent = `刚刚同步`;
+
+      const allProviders = (data.subscriptions || []).filter(s => s.category !== 'history');
+
+      document.getElementById('countLogs').textContent = s.totalRequests;
+      document.getElementById('countProviders').textContent = allProviders.length;
+
+      renderAppFilters(data);
+
+      if (currentTab === 'logs') {
+        renderLogsTable(data.recentLogs || [], data.models || []);
+      } else if (currentTab === 'providers') {
+        renderProviders(allProviders);
+      } else if (currentTab === 'cleanup') {
+        // Keep cleanup drafts and interactive state intact on unrelated dashboard-updated pushes.
+      }
+    }
+
+    // Interactions
+    const rangeDd = document.getElementById('rangeDd');
+    document.getElementById('rangeSelect').addEventListener('click', (e) => {
+      e.stopPropagation();
+      rangeDd.classList.toggle('open');
+    });
+    document.getElementById('rangeMenu').addEventListener('click', async (e) => {
+      const item = e.target.closest('[data-range]');
+      if (!item) return;
+      e.stopPropagation();
+      rangeDd.classList.remove('open');
+      const value = item.getAttribute('data-range');
+      document.querySelectorAll('#rangeMenu [data-range]').forEach((b) => b.classList.toggle('active', b === item));
+      document.getElementById('rangeLabel').textContent = item.textContent;
+      document.getElementById('rangeSelect').setAttribute('data-value', value);
+      if (value === currentRange) return;
+      currentRange = value;
+      const data = await window.ccPetAPI.getDashboardData(currentRange);
+      renderAll(data);
+    });
+    // Close any open custom dropdown on outside click / Esc
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#rangeDd')) rangeDd.classList.remove('open');
+      document.querySelectorAll('.model-picker.open').forEach((p) => {
+        if (!p.contains(e.target)) p.classList.remove('open');
+      });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      rangeDd.classList.remove('open');
+      document.querySelectorAll('.model-picker.open').forEach((p) => p.classList.remove('open'));
+    });
+
+    document.getElementById('appFilters').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-app]');
+      if (!btn) return;
+      currentAppFilter = btn.getAttribute('data-app');
+      window.ccPetAPI.setPetApp(currentAppFilter);
+      if (latestData) renderAll(latestData);
+    });
+
+    document.querySelectorAll('.subtab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentTab = btn.getAttribute('data-tab');
+        document.querySelectorAll('.subtab').forEach((b) => b.classList.toggle('active', b === btn));
+        if (currentTab === 'providers' && !loginState.data && !loginState.loading) {
+          loadLogin(false);
+        }
+        if (currentTab === 'cleanup') {
+          renderCleanupTab();
+          return;
+        }
+        if (latestData) renderAll(latestData);
+      });
+    });
+
+    document.getElementById('mainBody').addEventListener('click', async (e) => {
+      if (e.target.closest('#openAddProviderBtn')) {
+        openAddProviderModal();
+        return;
+      }
+      if (e.target.closest('#dismissProviderNotice')) {
+        providerNotice = '';
+        document.getElementById('providerNotice')?.remove();
+        return;
+      }
+      if (e.target.closest('#openSwitchProviderBtn')) {
+        openSwitchProvider();
+        return;
+      }
+      const switchBtn = e.target.closest('[data-switch-prov]');
+      if (switchBtn) {
+        openSwitchProvider(switchBtn.dataset.app, switchBtn.dataset.switchProv);
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-prov]');
+      if (delBtn) {
+        const id = delBtn.getAttribute('data-delete-prov');
+        const appType = delBtn.getAttribute('data-app');
+        const name = delBtn.getAttribute('data-name') || id;
+        if (!confirm(`从 CC Pet 删除「${name}」？已写入客户端的配置和自动备份将保留。`)) return;
+        try {
+          await window.ccPetAPI.deleteProvider(id, appType);
+          providerNotice = '';
+          const data = await window.ccPetAPI.getDashboardData(currentRange);
+          renderAll(data);
+          loadLogin(false);
+        } catch (err) {
+          alert(`删除失败: ${err?.message || err}`);
+        }
+        return;
+      }
+      const loginBtn = e.target.closest('[data-login-action]');
+      if (loginBtn) {
+        loadLogin(loginBtn.getAttribute('data-login-action') === 'deep');
+        return;
+      }
+      const liveBtn = e.target.closest('[data-live]');
+      if (liveBtn) {
+        const id = liveBtn.getAttribute('data-live');
+        const appType = liveBtn.getAttribute('data-app');
+        const key = liveBtn.getAttribute('data-key');
+        liveUsageMap[key] = { pending: true };
+        renderAll(latestData);
+        const res = await fetchLiveUsageSafe(id, appType);
+        liveUsageMap[key] = res;
+        renderAll(latestData);
+        return;
+      }
+      if (e.target.closest('[data-toggle-model-sum]')) {
+        modelSummaryOpen = !modelSummaryOpen;
+        e.target.closest('.model-sum')?.classList.toggle('open', modelSummaryOpen);
+        return;
+      }
+      const toggleHead = e.target.closest('[data-toggle-prov]');
+      if (toggleHead) {
+        const key = toggleHead.getAttribute('data-toggle-prov');
+        if (expandedProviders.has(key)) expandedProviders.delete(key);
+        else expandedProviders.add(key);
+        renderAll(latestData);
+      }
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', async () => {
+      const syncEl = document.getElementById('syncText');
+      syncEl.textContent = '同步中...';
+      let data;
+      try {
+        data = await window.ccPetAPI.getDashboardData(currentRange);
+      } catch (err) {
+        syncEl.textContent = '同步失败';
+        return;
+      }
+      const subs = (data?.subscriptions || []).filter((s) => s.hasUsageScript);
+      subs.forEach((s) => {
+        liveUsageMap[s.key] = { pending: true };
+      });
+      renderAll(data);
+      if (subs.length) {
+        await Promise.all(
+          subs.map(async (s) => {
+            const res = await fetchLiveUsageSafe(s.id, s.appType);
+            liveUsageMap[s.key] = res;
+            if (latestData) renderAll(latestData);
+          })
+        );
+      }
+      syncEl.textContent = '刚刚同步';
+    });
+
+    document.getElementById('closeBtn').addEventListener('click', () => {
+      window.ccPetAPI.hidePanel();
+    });
+
+    // --- Custom Pet Picker Logic ---
+    const petModal = document.getElementById('petModal');
+    const petApplyStatus = document.getElementById('petApplyStatus');
+
+    function loadImageElement(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    function isCellNonEmpty(ctx, w, h) {
+      const data = ctx.getImageData(0, 0, w, h).data;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 12) return true;
+      }
+      return false;
+    }
+
+    async function extractPetFrames(dataUrl, asSpritesheet) {
+      const img = await loadImageElement(dataUrl);
+      if (!asSpritesheet) {
+        const c = document.createElement('canvas');
+        const maxSide = 220;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        return [c.toDataURL('image/png')];
+      }
+
+      // Codex 8x9 atlas: slice Row 0 (8 idle frames)
+      const cols = 8;
+      const rows = 9;
+      const cellW = Math.floor(img.width / cols);
+      const cellH = Math.floor(img.height / rows);
+      const maxJsonBytes = 1500 * 1024;
+      const maxCandidates = [160, 128, 96, 64];
+      const cellMax = Math.max(cellW, cellH);
+      const limits = cellMax <= 160 ? [cellMax] : maxCandidates;
+
+      for (const limit of limits) {
+        const scale = Math.min(1, limit / Math.max(1, cellMax));
+        const outW = Math.max(1, Math.round(cellW * scale));
+        const outH = Math.max(1, Math.round(cellH * scale));
+        const frames = [];
+        for (let col = 0; col < cols; col++) {
+          const c = document.createElement('canvas');
+          c.width = outW;
+          c.height = outH;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, col * cellW, 0, cellW, cellH, 0, 0, outW, outH);
+          if (isCellNonEmpty(ctx, outW, outH)) {
+            frames.push(c.toDataURL('image/png'));
+          }
+        }
+        if (frames.length) {
+          const approxBytes = frames.reduce((s, f) => s + f.length + 4, 64);
+          if (approxBytes <= maxJsonBytes) return frames;
+        }
+      }
+      if (cellMax > 160) {
+        throw new Error('精灵图编码后超过 1.5 MB，请缩小或压缩图片分辨率后重试');
+      }
+      // Fallback: render full image as PNG so WPF BitmapImage can always decode it
+      const fallback = document.createElement('canvas');
+      fallback.width = Math.max(1, img.width);
+      fallback.height = Math.max(1, img.height);
+      fallback.getContext('2d').drawImage(img, 0, 0);
+      return [fallback.toDataURL('image/png')];
+    }
+
+    const WEEK_DAY_LABELS = [
+      { day: 1, label: '一' },
+      { day: 2, label: '二' },
+      { day: 3, label: '三' },
+      { day: 4, label: '四' },
+      { day: 5, label: '五' },
+      { day: 6, label: '六' },
+      { day: 0, label: '日' },
+    ];
+    let preheatTargetsCache = [];
+
+    function getPreheatStatusColor(st) {
+      if (!st) return '#6b7280';
+      if (st.lastResult === 'success') return '#4ade80';
+      if (st.lastResult === 'failed' || st.lastResult === 'missed') return '#f87171';
+      if (st.lastResult === 'running') return '#38bdf8';
+      return '#9ca3af';
+    }
+
+    function renderPreheatList(targets) {
+      preheatTargetsCache = Array.isArray(targets) ? targets : [];
+      const el = document.getElementById('preheatList');
+      if (!preheatTargetsCache.length) {
+        el.innerHTML = '<div style="color:#6b7280;font-size:11px;">未检测到带 5 小时限额的订阅</div>';
+        return;
+      }
+      el.innerHTML = preheatTargetsCache.map((t) => {
+        const cfg = t.config || {};
+        const daysSet = new Set(Array.isArray(cfg.days) ? cfg.days : [1, 2, 3, 4, 5]);
+        const st = t.state || null;
+        const statusText = st?.statusText || '尚未执行预热';
+        const statusColor = getPreheatStatusColor(st);
+        const dayHtml = WEEK_DAY_LABELS.map((d) => `
+          <label class="preheat-day-pill">
+            <input type="checkbox" data-preheat-day="${escapeHtml(t.key)}" data-day="${d.day}" ${daysSet.has(d.day) ? 'checked' : ''} />
+            <span>${d.label}</span>
+          </label>
+        `).join('');
+        return `
+          <div class="preheat-card" data-preheat-card="${escapeHtml(t.key)}">
+            <div class="preheat-row">
+              <label class="check-row" style="font-weight:600;color:#f3f4f6;">
+                <input type="checkbox" data-preheat-enabled="${escapeHtml(t.key)}" ${cfg.enabled ? 'checked' : ''} />
+                <span>${escapeHtml(t.name)}</span>
+                <span style="font-size:10px;color:#8b91a1;font-weight:400;">(${escapeHtml(t.appType)})</span>
+              </label>
+              <button class="btn" data-preheat-now="${escapeHtml(t.key)}" style="padding:3px 8px;font-size:11px;">⚡ 立即预热</button>
+            </div>
+            <div class="preheat-row" style="font-size:11px;color:#9ca3af;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span>预热</span>
+                <input type="time" class="preheat-time-input" data-preheat-time="${escapeHtml(t.key)}" value="${escapeHtml(cfg.time || '06:00')}" />
+                <span>截止</span>
+                <input type="time" class="preheat-time-input" data-preheat-cutoff="${escapeHtml(t.key)}" value="${escapeHtml(cfg.cutoffTime || '10:00')}" />
+              </div>
+              <div class="preheat-days">${dayHtml}</div>
+            </div>
+            <div class="preheat-status" data-preheat-status="${escapeHtml(t.key)}" style="color:${statusColor};">${escapeHtml(statusText)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function savePreheatCardConfig(key) {
+      const card = document.querySelector(`[data-preheat-card="${CSS.escape(key)}"]`);
+      if (!card) return;
+      const enabled = card.querySelector(`[data-preheat-enabled="${CSS.escape(key)}"]`)?.checked ?? false;
+      const time = card.querySelector(`[data-preheat-time="${CSS.escape(key)}"]`)?.value || '06:00';
+      const cutoffTime = card.querySelector(`[data-preheat-cutoff="${CSS.escape(key)}"]`)?.value || '10:00';
+      const days = Array.from(card.querySelectorAll(`[data-preheat-day="${CSS.escape(key)}"]:checked`))
+        .map((inp) => Number(inp.getAttribute('data-day')));
+      const statusEl = card.querySelector(`[data-preheat-status="${CSS.escape(key)}"]`);
+      const target = preheatTargetsCache.find((x) => x.key === key);
+      const fields = [...card.querySelectorAll('input')];
+      fields.forEach(input => { input.disabled = true; });
+      try {
+        const res = await window.ccPetAPI.setPreheatConfig({ key, enabled, time, cutoffTime, days });
+        if (!res?.ok) throw new Error(res?.error || '保存失败');
+        if (target) target.config = res.config;
+        if (statusEl) {
+          statusEl.style.color = getPreheatStatusColor(target?.state);
+          statusEl.textContent = target?.state?.statusText || '设置已保存';
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.color = '#f87171';
+          statusEl.textContent = err?.message || '保存失败';
+        }
+        const previous = target?.config;
+        if (previous) {
+          card.querySelector('[data-preheat-enabled]').checked = previous.enabled;
+          card.querySelector('[data-preheat-time]').value = previous.time;
+          card.querySelector('[data-preheat-cutoff]').value = previous.cutoffTime;
+          card.querySelectorAll('[data-preheat-day]').forEach(el => {
+            el.checked = previous.days.includes(Number(el.dataset.day));
+          });
+        }
+      } finally {
+        fields.forEach(input => { input.disabled = false; });
+      }
+    }
+
+    async function openPetModal() {
+      petModal.classList.add('open');
+      petApplyStatus.textContent = '';
+      const [info, appSettings, preheatData, summaryData] = await Promise.all([
+        window.ccPetAPI.getPetConfig(),
+        window.ccPetAPI.getAppSettings().catch(() => ({ openAtLogin: false })),
+        window.ccPetAPI.getPreheatConfig().catch(() => ({ ok: false, targets: [] })),
+        fetch('/pet-summary').then((r) => r.json()).catch(() => null),
+      ]);
+      document.getElementById('currentPetName').textContent = info?.config?.name || '默认赛博小猫';
+      document.getElementById('openAtLoginChk').checked = Boolean(appSettings?.openAtLogin);
+      if (appSettings?.petBehavior) {
+        const pb = appSettings.petBehavior;
+        document.getElementById('behSnapEdges').checked = pb.snapEdges !== false;
+        document.getElementById('behAutoHide').checked = Boolean(pb.autoHide);
+        document.getElementById('behDoubleClick').checked = Boolean(pb.doubleClickPet);
+        document.getElementById('behClickThrough').checked = Boolean(pb.clickThrough);
+        document.getElementById('behSleepMin').value = pb.sleepAfterMin || 10;
+        document.getElementById('behDndFullscreen').checked = pb.dnd?.fullscreen !== false;
+        document.getElementById('behDndFocus').checked = pb.dnd?.focusAssist !== false;
+        document.getElementById('behDndStart').value = pb.dnd?.schedule?.start || '';
+        document.getElementById('behDndEnd').value = pb.dnd?.schedule?.end || '';
+      }
+      if (summaryData?.growth) {
+        const g = summaryData.growth;
+        document.getElementById('gDaysTotal').textContent = g.daysTotal ?? '--';
+        document.getElementById('gTasksDone').textContent = g.tasksDone ?? 0;
+        document.getElementById('gPets').textContent = g.pets ?? 0;
+        document.getElementById('gWaitingJumps').textContent = g.waitingJumps ?? 0;
+        document.getElementById('growthDaysSub').textContent = `已陪伴 ${g.daysTotal ?? 1} 天 · 本机记录，不上传`;
+      }
+      renderPreheatList(preheatData?.targets || []);
+      const listEl = document.getElementById('codexPetsList');
+      const pets = info?.codexPets || [];
+      if (!pets.length) {
+        listEl.innerHTML = '<div style="color:#6b7280;font-size:11px;">未在 ~/.codex/pets 中发现宠物包</div>';
+        return;
+      }
+      listEl.innerHTML = pets
+        .map(
+          (p) => `
+          <div class="codex-pet-item">
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:600;color:#f3f4f6;">${escapeHtml(p.displayName)}</div>
+              <div style="font-size:10px;color:#8b91a1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.description || p.id)}</div>
+            </div>
+            <button class="btn" data-use-codex-pet="${escapeHtml(p.spritesheetPath || '')}" data-pet-name="${escapeHtml(p.displayName)}">使用</button>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    document.getElementById('customPetBtn').addEventListener('click', openPetModal);
+    document.getElementById('closePetModal').addEventListener('click', () => petModal.classList.remove('open'));
+    petModal.addEventListener('click', (e) => {
+      if (e.target === petModal) petModal.classList.remove('open');
+    });
+
+    document.getElementById('resetDefaultPetBtn').addEventListener('click', async () => {
+      try {
+        await window.ccPetAPI.resetDefaultPet();
+        document.getElementById('currentPetName').textContent = '默认赛博小猫';
+        petApplyStatus.textContent = '已恢复默认小猫';
+      } catch (err) {
+        petApplyStatus.textContent = err.message || '恢复失败，原配置已保留';
+      }
+    });
+
+    document.getElementById('restartPetBtn').addEventListener('click', async () => {
+      petApplyStatus.textContent = '正在重启桌面宠物...';
+      await window.ccPetAPI.restartPet();
+      petApplyStatus.textContent = '桌面宠物已重启';
+    });
+
+    document.getElementById('openAtLoginChk').addEventListener('change', async (e) => {
+      const enabled = e.target.checked;
+      const status = document.getElementById('openAtLoginStatus');
+      e.target.disabled = true;
+      try {
+        const res = await window.ccPetAPI.setOpenAtLogin(enabled);
+        if (!res.ok || res.openAtLogin !== enabled) throw new Error(res.error || '设置未生效');
+        status.textContent = enabled ? '已开启开机自动启动' : '已关闭开机自动启动';
+      } catch (err) {
+        e.target.checked = !enabled;
+        status.textContent = err.message || '开机自启设置失败';
+      } finally {
+        e.target.disabled = false;
+      }
+    });
+
+    document.getElementById('quitAppBtn').addEventListener('click', async () => {
+      await window.ccPetAPI.quitApp();
+    });
+
+    document.getElementById('savePetBehaviorBtn').addEventListener('click', async () => {
+      const status = document.getElementById('petBehaviorStatus');
+      const start = document.getElementById('behDndStart').value.trim();
+      const end = document.getElementById('behDndEnd').value.trim();
+      const payload = {
+        snapEdges: document.getElementById('behSnapEdges').checked,
+        autoHide: document.getElementById('behAutoHide').checked,
+        doubleClickPet: document.getElementById('behDoubleClick').checked,
+        clickThrough: document.getElementById('behClickThrough').checked,
+        sleepAfterMin: Math.max(1, parseInt(document.getElementById('behSleepMin').value, 10) || 10),
+        dnd: {
+          fullscreen: document.getElementById('behDndFullscreen').checked,
+          focusAssist: document.getElementById('behDndFocus').checked,
+          schedule: (start && end) ? { start, end } : null,
+        },
+      };
+      try {
+        await window.ccPetAPI.setPetBehavior(payload);
+        status.textContent = '已保存';
+      } catch (err) {
+        status.textContent = err.message || '保存失败';
+      }
+    });
+
+    document.getElementById('stateUploadSlots').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-state-upload]');
+      if (!btn) return;
+      const stName = btn.getAttribute('data-state-upload');
+      try {
+        const picked = await window.ccPetAPI.pickPetImage();
+        if (!picked || picked.canceled || !picked.dataUrl) return;
+        const cur = await window.ccPetAPI.getPetConfig();
+        const cfg = cur?.config || {};
+        // Only this state is sent; the backend keeps the idle frames and every other state.
+        await window.ccPetAPI.saveCustomPet({
+          name: cfg.name || '自定义宠物',
+          fps: cfg.fps || 7,
+          keepIdle: true,
+          keepStates: true,
+          states: { [stName]: { frames: [picked.dataUrl], fps: cfg.fps || 7 } },
+        });
+        petApplyStatus.textContent = `已更新 ${stName} 状态帧`;
+      } catch (err) {
+        petApplyStatus.textContent = err.message || '上传失败';
+      }
+    });
+
+    window.ccPetAPI.onOpenPetSettings(() => {
+      openPetModal();
+    });
+
+    window.ccPetAPI.onOpenError(() => {
+      currentTab = 'providers';
+      document.querySelectorAll('.subtab').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === 'providers'));
+      if (typeof renderProviders === 'function') renderProviders(latestData?.subscriptions || []);
+    });
+
+    window.ccPetAPI.onPreheatStatus((payload) => {
+      if (!payload?.key) return;
+      const target = preheatTargetsCache.find((x) => x.key === payload.key);
+      if (target) target.state = payload.state;
+      const statusEl = document.querySelector(`[data-preheat-status="${CSS.escape(payload.key)}"]`);
+      if (statusEl) {
+        statusEl.style.color = getPreheatStatusColor(payload.state);
+        statusEl.textContent = payload.state?.statusText || '尚未执行预热';
+      }
+    });
+
+    document.getElementById('redetectPreheatBtn').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = '检测中...';
+      try {
+        const res = await window.ccPetAPI.redetectPreheatTargets();
+        renderPreheatList(res?.targets || []);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 重新检测';
+      }
+    });
+
+    document.getElementById('preheatList').addEventListener('change', (e) => {
+      const el = e.target;
+      const key =
+        el.getAttribute('data-preheat-enabled') ||
+        el.getAttribute('data-preheat-time') ||
+        el.getAttribute('data-preheat-cutoff') ||
+        el.getAttribute('data-preheat-day');
+      if (key) savePreheatCardConfig(key);
+    });
+
+    document.getElementById('preheatList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-preheat-now]');
+      if (!btn) return;
+      const key = btn.getAttribute('data-preheat-now');
+      if (!key) return;
+      btn.disabled = true;
+      const origText = btn.textContent;
+      btn.textContent = '预热中...';
+      const statusEl = document.querySelector(`[data-preheat-status="${CSS.escape(key)}"]`);
+      try {
+        const res = await window.ccPetAPI.preheatNow(key);
+        if (statusEl) {
+          if (res?.skipped) {
+            statusEl.style.color = '#9ca3af';
+            statusEl.textContent = `跳过：${res.reason || '窗口已在计时'}`;
+          } else if (!res?.ok) {
+            statusEl.style.color = '#f87171';
+            statusEl.textContent = res?.error || '预热失败';
+          }
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.color = '#f87171';
+          statusEl.textContent = err?.message || '预热失败';
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    });
+
+    document.getElementById('codexPetsList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-use-codex-pet]');
+      if (!btn) return;
+      const spritePath = btn.getAttribute('data-use-codex-pet');
+      const petName = btn.getAttribute('data-pet-name');
+      if (!spritePath) return;
+      btn.textContent = '切换中...';
+      petApplyStatus.textContent = '正在加载宠物...';
+      try {
+        const dataUrl = await window.ccPetAPI.readFileAsDataUrl(spritePath);
+        if (!dataUrl) {
+          petApplyStatus.textContent = '读取宠物图片失败';
+          return;
+        }
+        const frames = await extractPetFrames(dataUrl, true);
+        await window.ccPetAPI.saveCustomPet({ name: petName, frames, fps: 7 });
+        document.getElementById('currentPetName').textContent = petName;
+        petApplyStatus.textContent = `已切换 (${frames.length} 帧)`;
+      } catch (err) {
+        petApplyStatus.textContent = `切换失败: ${err?.message || err}`;
+      } finally {
+        btn.textContent = '使用';
+      }
+    });
+
+    document.getElementById('pickImageBtn').addEventListener('click', async () => {
+      const res = await window.ccPetAPI.pickPetImage();
+      if (!res || res.canceled || !res.dataUrl) return;
+      petApplyStatus.textContent = '处理中...';
+      try {
+        const asSpritesheet = document.getElementById('isSpritesheetChk').checked;
+        const frames = await extractPetFrames(res.dataUrl, asSpritesheet);
+        await window.ccPetAPI.saveCustomPet({
+          name: res.fileName,
+          frames,
+          fps: asSpritesheet ? 7 : 1,
+          keepStates: true,
+        });
+        document.getElementById('currentPetName').textContent = res.fileName;
+        petApplyStatus.textContent = `已应用 (${frames.length} 帧)`;
+      } catch (err) {
+        petApplyStatus.textContent = `应用失败: ${err?.message || err}`;
+      }
+    });
+
+    // Independent profiles. Only the native backend reads or applies saved secrets.
+    const switchDialog = document.getElementById('switchProviderDialog');
+    const switchApps = document.getElementById('switchApps');
+    const switchOptions = document.getElementById('switchOptions');
+    const switchError = document.getElementById('switchProviderError');
+    const switchConfirm = document.getElementById('confirmSwitchProvider');
+    const clientLabels = {
+      claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'OpenCode', agy: 'Antigravity',
+    };
+    const providerHelp = {
+      claude: '使用 Anthropic 兼容接口。切回官方登录时会移除自定义接口和密钥。',
+      codex: '接口需支持 Responses API。切换时保留 auth.json 登录信息。',
+      gemini: '使用 Gemini 兼容接口。切换会同时更新 settings.json 和 .env。',
+      opencode: '填写 OpenAI 兼容接口地址和模型 ID，例如厂商提供的 /v1 地址。',
+      agy: 'Antigravity CLI 使用自定义密钥时，请通过项目中的 start-agy.bat 启动，以免影响其他应用。',
+    };
+    let switchData = null;
+    let switchApp = 'claude';
+    let applyingVendor = false;
+    let listRequest = 0;
+
+    function drawVendorChoices(app, selectedId) {
+      switchApp = app;
+      switchError.textContent = '';
+      switchApps.innerHTML = Object.entries(clientLabels).map(([id, name]) =>
+        `<button class="preset-chip ${id === app ? 'active' : ''}" aria-pressed="${id === app}" data-switch-app="${id}">${name}</button>`
+      ).join('');
+      const choices = switchData.providers.filter(p => p.appType === app);
+      const selected = choices.find(p => p.id === selectedId) || choices.find(p => p.isCurrent);
+      switchOptions.innerHTML = choices.map(p => {
+        const address = p.host || (p.hasKey ? '默认接口' : '官方登录');
+        return `<label class="switch-choice">
+          <input type="radio" name="vendorChoice" data-provider-choice value="${escapeHtml(p.id)}" ${selected === p ? 'checked' : ''}>
+          <span class="vendor-text"><strong>${escapeHtml(p.name)}</strong>
+            <small>${escapeHtml(address)} · ${escapeHtml(p.model || '默认模型')}</small>
+          </span>
+          ${p.isCurrent ? '<span class="tag active">当前</span>' : ''}
+        </label>`;
+      }).join('') || `<div class="switch-empty">还没有为 ${clientLabels[app]} 添加厂商</div>`;
+      switchOptions.scrollTop = 0;
+      document.getElementById('switchNote').textContent = choices.length
+        ? '切换前先备份原配置，重新打开客户端后生效。' + providerHelp[app]
+        : '请先在 CC Pet 添加厂商。厂商配置独立保存在本机。';
+      document.getElementById('switchConfigPath').textContent = switchData.configPaths[app] || '';
+      updateSwitchAction();
+    }
+
+    function selectedVendor() {
+      const id = switchOptions.querySelector('input:checked')?.value;
+      return switchData?.providers.find(p => p.id === id && p.appType === switchApp);
+    }
+
+    function updateSwitchAction() {
+      const p = selectedVendor();
+      switchConfirm.disabled = !p || applyingVendor;
+      switchConfirm.textContent = applyingVendor ? '正在切换…' : p?.isCurrent ? '重新应用' : '确认切换';
+    }
+
+    async function openSwitchProvider(app, id) {
+      const request = ++listRequest;
+      switchData = null;
+      switchApp = app || (clientLabels[currentAppFilter] ? currentAppFilter : 'claude');
+      switchApps.replaceChildren();
+      switchOptions.innerHTML = '<div class="switch-empty">正在读取厂商…</div>';
+      switchError.textContent = '';
+      document.getElementById('switchNote').textContent = '';
+      document.getElementById('switchConfigPath').textContent = '';
+      updateSwitchAction();
+      switchDialog.showModal();
+      try {
+        const data = await window.ccPetAPI.listProviders();
+        if (!switchDialog.open || request !== listRequest) return;
+        switchData = data;
+        if (!app && !clientLabels[currentAppFilter] && data.providers.length) {
+          switchApp = data.providers.find(p => p.appType === switchApp)?.appType || data.providers[0].appType;
+        }
+        drawVendorChoices(switchApp, id);
+        switchOptions.querySelector(':checked')?.scrollIntoView({ block: 'nearest' });
+      } catch (err) {
+        if (request !== listRequest) return;
+        switchOptions.replaceChildren();
+        switchError.textContent = err.message || '读取厂商失败';
+      }
+    }
+
+    async function refreshVendorView(provider, backupDir) {
+      if (backupDir) {
+        const tip = provider.appType === 'agy' ? '请使用 start-agy.bat 启动 CLI。' : '请重新打开客户端。';
+        providerNotice = `${clientLabels[provider.appType]} 已切换到「${escapeHtml(provider.name)}」。${tip}
+          <code>备份目录　${escapeHtml(backupDir)}</code>`;
+        expandedProviders.add(provider.appType + '::' + provider.id);
+      } else {
+        providerNotice = `已保存「${escapeHtml(provider.name)}」。点击“更换厂商”即可应用到 ${clientLabels[provider.appType]}。`;
+      }
+      if (currentAppFilter !== 'all' && currentAppFilter !== provider.appType) currentAppFilter = 'all';
+      try {
+        renderAll(await window.ccPetAPI.getDashboardData(currentRange));
+      } catch {
+        providerNotice += ' 面板刷新失败，请点击刷新。';
+        if (currentTab === 'providers') renderProviders(latestData?.subscriptions || []);
+      }
+      loadLogin(false);
+    }
+
+    switchApps.addEventListener('click', e => {
+      const btn = e.target.closest('[data-switch-app]');
+      if (btn && !applyingVendor) drawVendorChoices(btn.dataset.switchApp);
+    });
+    switchOptions.addEventListener('change', () => { switchError.textContent = ''; updateSwitchAction(); });
+    switchDialog.addEventListener('cancel', e => { if (applyingVendor) e.preventDefault(); });
+    for (const id of ['closeSwitchProvider', 'cancelSwitchProvider']) {
+      document.getElementById(id).addEventListener('click', () => switchDialog.close());
+    }
+    document.getElementById('switchAddProvider').addEventListener('click', () => {
+      switchDialog.close();
+      openAddProviderModal(switchApp);
+    });
+    switchConfirm.addEventListener('click', async () => {
+      const p = selectedVendor();
+      if (!p || applyingVendor) return;
+      applyingVendor = true;
+      switchError.textContent = '';
+      const controls = switchDialog.querySelectorAll('button, input');
+      controls.forEach(el => { el.disabled = true; });
+      updateSwitchAction();
+      try {
+        const r = await window.ccPetAPI.switchProvider(p.id, p.appType);
+        if (!r?.ok || !r.backupDir) throw new Error(r?.error || '未收到配置写入结果，请检查后端版本');
+        switchDialog.close();
+        await refreshVendorView(p, r.backupDir);
+      } catch (err) {
+        switchError.textContent = err.message || '切换失败';
+      } finally {
+        applyingVendor = false;
+        controls.forEach(el => { el.disabled = false; });
+        updateSwitchAction();
+      }
+    });
+
+    // --- Add Provider Modal ---
+    const PROVIDER_PRESETS = {
+      claude: [
+        { id: 'custom', label: '自定义', name: '', websiteUrl: '', baseUrl: '', model: '', category: 'custom' },
+        { id: 'claude-official', label: 'Claude Official', name: 'Claude Official', websiteUrl: 'https://www.anthropic.com/claude-code', baseUrl: '', model: '', category: 'official' },
+        { id: 'zhipu', label: '智谱 GLM', name: 'Zhipu GLM', websiteUrl: 'https://open.bigmodel.cn', baseUrl: 'https://open.bigmodel.cn/api/anthropic', model: 'glm-4.7', category: 'cn_official' },
+        { id: 'deepseek', label: 'DeepSeek', name: 'DeepSeek', websiteUrl: 'https://platform.deepseek.com', baseUrl: 'https://api.deepseek.com/anthropic', model: 'deepseek-chat', category: 'cn_official' },
+        { id: 'kimi', label: 'Kimi', name: 'Kimi (Moonshot)', websiteUrl: 'https://platform.moonshot.cn', baseUrl: 'https://api.moonshot.cn/anthropic', model: 'kimi-k2-0711-preview', category: 'cn_official' },
+        { id: 'minimax', label: 'MiniMax', name: 'MiniMax', websiteUrl: 'https://platform.minimaxi.com', baseUrl: 'https://api.minimaxi.com/anthropic', model: 'MiniMax-M2', category: 'cn_official' },
+        { id: 'qwen', label: '通义千问', name: 'Qwen (DashScope)', websiteUrl: 'https://bailian.console.aliyun.com', baseUrl: 'https://dashscope.aliyuncs.com/apps/anthropic', model: 'qwen3-coder-plus', category: 'cn_official' },
+        { id: 'openrouter', label: 'OpenRouter', name: 'OpenRouter', websiteUrl: 'https://openrouter.ai', baseUrl: 'https://openrouter.ai/api', model: '', category: 'aggregator' },
+      ],
+      codex: [
+        { id: 'custom', label: '自定义', name: '', websiteUrl: '', baseUrl: '', model: '', category: 'custom' },
+        { id: 'codex-official', label: 'OpenAI Official', name: 'OpenAI Official', websiteUrl: 'https://chatgpt.com/codex', baseUrl: '', model: '', category: 'official' },
+        { id: 'openrouter', label: 'OpenRouter', name: 'OpenRouter', websiteUrl: 'https://openrouter.ai', baseUrl: 'https://openrouter.ai/api/v1', model: 'gpt-5', category: 'aggregator' },
+      ],
+      gemini: [
+        { id: 'custom', label: '自定义', name: '', websiteUrl: '', baseUrl: '', model: '', category: 'custom' },
+        { id: 'gemini-official', label: 'Google Official', name: 'Google Official', websiteUrl: 'https://ai.google.dev/', baseUrl: '', model: '', category: 'official' },
+      ],
+      opencode: [
+        { id: 'custom', label: '自定义', name: '', websiteUrl: '', baseUrl: '', model: '', category: 'custom' },
+        { id: 'openrouter', label: 'OpenRouter', name: 'OpenRouter', websiteUrl: 'https://openrouter.ai', baseUrl: 'https://openrouter.ai/api/v1', model: '', category: 'aggregator' },
+      ],
+      agy: [
+        { id: 'custom', label: '自定义', name: '', websiteUrl: '', baseUrl: '', model: '', category: 'custom' },
+        { id: 'agy-official', label: 'Google Official', name: 'Google Official', websiteUrl: 'https://ai.google.dev/', baseUrl: '', model: '', category: 'official' },
+      ],
+    };
+
+    const addProvState = { appType: 'claude', presetId: 'custom', category: 'custom' };
+
+    function renderAddProviderPresets() {
+      const list = PROVIDER_PRESETS[addProvState.appType] || PROVIDER_PRESETS.claude;
+      const box = document.getElementById('provPresetChips');
+      box.innerHTML = list.map((p) =>
+        `<button type="button" class="preset-chip ${p.id === addProvState.presetId ? 'active' : ''}" data-prov-preset="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`
+      ).join('');
+      document.getElementById('provClaudeModelsDetails').style.display = addProvState.appType === 'claude' ? '' : 'none';
+      document.getElementById('providerConfigHelp').textContent = providerHelp[addProvState.appType];
+      document.getElementById('provModelLabel').textContent = addProvState.appType === 'opencode'
+        ? '默认模型（切换时必填）' : '默认模型（可选）';
+      document.getElementById('provBaseUrlInput').placeholder = addProvState.appType === 'claude'
+        ? 'https://api.example.com/anthropic' : 'https://api.example.com/v1';
+    }
+
+    function applyAddProviderPreset(presetId) {
+      const list = PROVIDER_PRESETS[addProvState.appType] || [];
+      const p = list.find((x) => x.id === presetId) || list[0];
+      if (!p) return;
+      addProvState.presetId = p.id;
+      addProvState.category = p.category || 'custom';
+      document.getElementById('provApiKeyInput').value = '';
+      for (const field of ['provHaikuInput', 'provSonnetInput', 'provOpusInput']) document.getElementById(field).value = '';
+      document.getElementById('provNameInput').value = p.name || '';
+      document.getElementById('provWebsiteInput').value = p.websiteUrl || '';
+      document.getElementById('provBaseUrlInput').value = p.baseUrl || '';
+      document.getElementById('provModelInput').value = p.model || '';
+      renderAddProviderPresets();
+    }
+
+    // --- Model picker: suggestions from presets + models actually seen in usage data ---
+    const COMMON_MODELS = {
+      claude: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+      codex: ['gpt-5', 'gpt-5-codex', 'gpt-5-mini'],
+      gemini: ['gemini-2.5-pro', 'gemini-2.5-flash'],
+      opencode: [],
+      agy: ['gemini-2.5-pro', 'gemini-2.5-flash'],
+    };
+
+    function getModelSuggestions() {
+      const app = addProvState.appType;
+      const groups = [];
+      const seen = new Set();
+      const push = (label, arr) => {
+        const items = arr.filter((m) => m && !seen.has(m));
+        items.forEach((m) => seen.add(m));
+        if (items.length) groups.push({ label, items });
+      };
+      const used = (latestData?.models || [])
+        .filter((m) => m.appType === app || (app === 'claude' && m.appType === 'claude-desktop'))
+        .map((m) => m.model);
+      push('最近使用', used);
+      push('预设模板', (PROVIDER_PRESETS[app] || []).map((p) => p.model));
+      push('常用模型', COMMON_MODELS[app] || []);
+      return groups;
+    }
+
+    function renderModelPickerMenu(picker) {
+      const input = picker.querySelector('input');
+      const menu = picker.querySelector('.dd-menu');
+      const q = input.value.trim().toLowerCase();
+      const groups = getModelSuggestions()
+        .map((g) => ({ ...g, items: g.items.filter((m) => !q || m.toLowerCase().includes(q)) }))
+        .filter((g) => g.items.length);
+      menu.innerHTML = groups.length
+        ? groups.map((g) => `<div class="dd-group-label">${escapeHtml(g.label)}</div>` +
+            g.items.map((m) => `<button type="button" class="dd-item ${m === input.value ? 'active' : ''}" data-pick-model="${escapeHtml(m)}">${escapeHtml(m)}</button>`).join('')
+          ).join('')
+        : '<div class="dd-group-label">无匹配，可直接输入模型名</div>';
+    }
+
+    document.querySelectorAll('.model-picker').forEach((picker) => {
+      const input = picker.querySelector('input');
+      const openPicker = () => {
+        document.querySelectorAll('.model-picker.open').forEach((p) => { if (p !== picker) p.classList.remove('open'); });
+        renderModelPickerMenu(picker);
+        picker.classList.add('open');
+      };
+      picker.querySelector('.model-picker-toggle').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (picker.classList.contains('open')) picker.classList.remove('open');
+        else { openPicker(); input.focus(); }
+      });
+      input.addEventListener('focus', openPicker);
+      input.addEventListener('input', openPicker);
+      picker.querySelector('.dd-menu').addEventListener('mousedown', (e) => e.preventDefault());
+      picker.querySelector('.dd-menu').addEventListener('click', (e) => {
+        const item = e.target.closest('[data-pick-model]');
+        if (!item) return;
+        e.stopPropagation();
+        input.value = item.getAttribute('data-pick-model');
+        picker.classList.remove('open');
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === 'Tab') picker.classList.remove('open');
+      });
+    });
+
+    function openAddProviderModal(app) {
+      addProvState.appType = app || (PROVIDER_PRESETS[currentAppFilter] ? currentAppFilter : 'claude');
+      addProvState.presetId = 'custom';
+      addProvState.category = 'custom';
+      document.querySelectorAll('#provAppChips [data-prov-app]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-prov-app') === addProvState.appType);
+      });
+      document.getElementById('provApiKeyInput').value = '';
+      document.getElementById('provApiKeyInput').type = 'password';
+      document.getElementById('toggleProvKeyVis').textContent = '显示';
+      document.getElementById('provHaikuInput').value = '';
+      document.getElementById('provSonnetInput').value = '';
+      document.getElementById('provOpusInput').value = '';
+      document.getElementById('provNotesInput').value = '';
+      document.getElementById('provSetCurrentChk').checked = false;
+      const errEl = document.getElementById('addProviderError');
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+      applyAddProviderPreset('custom');
+      document.getElementById('addProviderModal').classList.add('open');
+      setTimeout(() => document.getElementById('provNameInput').focus(), 40);
+    }
+
+    function closeAddProviderModal() {
+      document.getElementById('provApiKeyInput').value = '';
+      document.getElementById('addProviderModal').classList.remove('open');
+    }
+
+    document.getElementById('closeAddProviderModal').addEventListener('click', closeAddProviderModal);
+    document.getElementById('cancelAddProviderBtn').addEventListener('click', closeAddProviderModal);
+    document.getElementById('addProviderModal').addEventListener('click', (e) => {
+      if (e.target === document.getElementById('addProviderModal')) closeAddProviderModal();
+    });
+    document.getElementById('provAppChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-prov-app]');
+      if (!btn) return;
+      addProvState.appType = btn.getAttribute('data-prov-app');
+      document.querySelectorAll('#provAppChips [data-prov-app]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      applyAddProviderPreset('custom');
+    });
+    document.getElementById('provPresetChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-prov-preset]');
+      if (!btn) return;
+      applyAddProviderPreset(btn.getAttribute('data-prov-preset'));
+    });
+    document.getElementById('toggleProvKeyVis').addEventListener('click', () => {
+      const inp = document.getElementById('provApiKeyInput');
+      const btn = document.getElementById('toggleProvKeyVis');
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = '隐藏';
+      } else {
+        inp.type = 'password';
+        btn.textContent = '显示';
+      }
+    });
+    document.getElementById('submitAddProviderBtn').addEventListener('click', async () => {
+      const errEl = document.getElementById('addProviderError');
+      const btn = document.getElementById('submitAddProviderBtn');
+      const name = document.getElementById('provNameInput').value.trim();
+      if (addProvState.appType === 'opencode' &&
+          (!document.getElementById('provModelInput').value.trim() || !document.getElementById('provBaseUrlInput').value.trim())) {
+        errEl.textContent = 'OpenCode 需要填写接口地址和默认模型';
+        errEl.style.display = 'block';
+        return;
+      }
+      if (!name) {
+        errEl.textContent = '请输入供应商名称';
+        errEl.style.display = 'block';
+        return;
+      }
+      errEl.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = '保存中…';
+      try {
+        const saved = await window.ccPetAPI.addProvider({
+          appType: addProvState.appType,
+          name,
+          websiteUrl: document.getElementById('provWebsiteInput').value.trim() || null,
+          category: addProvState.category,
+          apiKey: document.getElementById('provApiKeyInput').value.trim() || null,
+          baseUrl: document.getElementById('provBaseUrlInput').value.trim() || null,
+          model: document.getElementById('provModelInput').value.trim() || null,
+          haikuModel: document.getElementById('provHaikuInput').value.trim() || null,
+          sonnetModel: document.getElementById('provSonnetInput').value.trim() || null,
+          opusModel: document.getElementById('provOpusInput').value.trim() || null,
+          notes: document.getElementById('provNotesInput').value.trim() || null,
+          setAsCurrent: document.getElementById('provSetCurrentChk').checked,
+        });
+        closeAddProviderModal();
+        await refreshVendorView(saved, saved.backupDir);
+      } catch (err) {
+        errEl.textContent = err?.message || String(err);
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '保存并添加';
+      }
+    });
+
+    // Server pushes can arrive in bursts. Re-rendering replaces every button, and a click whose
+    // mousedown/mouseup land on different (replaced) elements is silently dropped — so skip
+    // pushes with unchanged data and hold renders while a mouse button is down.
+    let lastPushSig = '';
+    let pendingPush = null;
+    let pointerDown = false;
+    function pushSignature(d) {
+      if (!d || typeof d !== 'object') return String(d);
+      const { updatedAt, ...rest } = d;
+      return JSON.stringify(rest);
+    }
+    function handleDataPush(data) {
+      if (pointerDown) { pendingPush = data; return; }
+      const sig = pushSignature(data);
+      if (sig === lastPushSig) return;
+      lastPushSig = sig;
+      renderAll(data);
+    }
+    document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
+    const releasePointer = () => {
+      pointerDown = false;
+      if (pendingPush) {
+        const d = pendingPush;
+        pendingPush = null;
+        // Let the click event fire on the original element first.
+        setTimeout(() => handleDataPush(d), 0);
+      }
+    };
+    document.addEventListener('pointerup', releasePointer, true);
+    document.addEventListener('pointercancel', releasePointer, true);
+    window.ccPetAPI.onDataUpdated(handleDataPush);
+    window.ccPetAPI.onAgyQuotaSynced((res) => {
+      if (!latestData || !Array.isArray(latestData.subscriptions)) return;
+      let changed = false;
+      for (const sub of latestData.subscriptions) {
+        if (sub.appType === 'agy' || sub.liveQuotaKind === 'gemini_oauth') {
+          liveUsageMap[sub.key] = res;
+          changed = true;
+        }
+      }
+      if (changed) renderAll(latestData);
+    });
+    window.ccPetAPI.onPanelShown(async () => {
+      loadLogin(false);
+      const data = await window.ccPetAPI.getDashboardData(currentRange);
+      renderAll(data);
+    });
+
+    window.ccPetAPI.getDashboardData(currentRange).then(renderAll);
+    // Local-only check is cheap: run it at startup so the tab badge shows problems right away
+    loadLogin(false);
+
+    // --- Disk Cleanup Tab ---
+    const cleanupState = {
+      mode: 'rules', // 'rules' | 'projects' | 'duplicates'
+      scanning: false,
+      deleting: false,
+      scanId: null,
+      checkedFiles: 0,
+      foundBytes: 0,
+      deleteDoneCount: 0,
+      deleteTotalCount: 0,
+      results: { rules: null, projects: null, duplicates: null },
+      activeScanId: null,
+      activeJobId: null,
+      earlyScans: new Map(),
+      earlyJobs: new Map(),
+      deleteError: null,
+      drafts: { projectRootsText: null, duplicateRootsText: null, minMb: null },
+      selectedGroups: new Set(),
+      excludedItems: new Set(),
+      dupKeepMap: {}, // groupId -> itemId
+      expandedGroups: new Set(),
+      settings: { projectRoots: [], duplicateRoots: [], minDuplicateSize: 1048576 },
+      lastDeleteResult: null,
+      showSkipped: false,
+    };
+
+    function fmtBytes(b) {
+      const n = Number(b || 0);
+      if (n >= 1073741824) return `${(n / 1073741824).toFixed(1)} GB`;
+      if (n >= 1048576) return `${(n / 1048576).toFixed(1)} MB`;
+      if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${n} B`;
+    }
+
+    function fmtTimeAgo(ms) {
+      if (!ms) return '尚未扫描';
+      const diff = Math.max(0, Date.now() - ms);
+      const mins = Math.floor(diff / 60000);
+      if (mins < 1) return '刚刚';
+      if (mins < 60) return `${mins} 分钟前`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs} 小时前`;
+      return `${Math.floor(hrs / 24)} 天前`;
+    }
+
+    function modeBadgeHtml(mode) {
+      if (mode === 'recycle') return '<span class="mode-badge recycle">移入回收站</span>';
+      if (mode === 'empty_recycle') return '<span class="mode-badge empty">清空后无法恢复</span>';
+      return '<span class="mode-badge perm">永久删除</span>';
+    }
+
+    function computeSelectedStats(scan) {
+      if (!scan || !Array.isArray(scan.groups) || scan.scanId !== cleanupState.activeScanId) {
+        return { totalBytes: 0, recycleBytes: 0, permBytes: 0, emptyBytes: 0, selections: [], loading: false };
+      }
+      let totalBytes = 0;
+      let recycleBytes = 0;
+      let permBytes = 0;
+      let emptyBytes = 0;
+      let loading = false;
+      const selections = [];
+
+      for (const g of scan.groups) {
+        if (g.requiresAdmin) continue;
+        if (g._loadingItems) loading = true;
+        const items = g.items || [];
+        if (scan.kind === 'duplicates') {
+          if (g.totalCount > 0 && items.length < g.totalCount) {
+            loading = true;
+            continue;
+          }
+          const keepId = cleanupState.dupKeepMap[g.id];
+          if (!keepId) continue;
+          const delItems = items.filter((i) => i.id !== keepId && !cleanupState.excludedItems.has(i.id));
+          if (delItems.length > 0 && delItems.length < items.length) {
+            const bytes = delItems.reduce((s, i) => s + Number(i.size || 0), 0);
+            totalBytes += bytes;
+            recycleBytes += bytes;
+            selections.push({ groupId: g.id, all: false, itemIds: delItems.map((i) => i.id) });
+          }
+          continue;
+        }
+        if (!cleanupState.selectedGroups.has(g.id)) continue;
+        const hasExcluded = items.some((i) => cleanupState.excludedItems.has(i.id));
+        if (!hasExcluded) {
+          totalBytes += Number(g.totalBytes || 0);
+          if (g.deleteMode === 'recycle') recycleBytes += Number(g.totalBytes || 0);
+          else if (g.deleteMode === 'empty_recycle') emptyBytes += Number(g.totalBytes || 0);
+          else permBytes += Number(g.totalBytes || 0);
+          selections.push({ groupId: g.id, all: true, itemIds: [] });
+        } else {
+          if (g.totalCount > 0 && items.length < g.totalCount) {
+            loading = true;
+            continue;
+          }
+          const keptItems = items.filter((i) => !cleanupState.excludedItems.has(i.id));
+          if (keptItems.length) {
+            const bytes = keptItems.reduce((s, i) => s + Number(i.size || 0), 0);
+            totalBytes += bytes;
+            if (g.deleteMode === 'recycle') recycleBytes += bytes;
+            else if (g.deleteMode === 'empty_recycle') emptyBytes += bytes;
+            else permBytes += bytes;
+            selections.push({ groupId: g.id, all: false, itemIds: keptItems.map((i) => i.id) });
+          }
+        }
+      }
+      return { totalBytes, recycleBytes, permBytes, emptyBytes, selections, loading };
+    }
+
+    async function loadAllGroupItems(scan, g) {
+      if (!scan || !g || g._loadingItems || g.totalCount === 0) return;
+      if (Array.isArray(g.items) && g.items.length >= g.totalCount) return;
+      g._loadingItems = true;
+      if (currentTab === 'cleanup') renderCleanupTab();
+      try {
+        const all = [];
+        const seen = new Set();
+        let offset = 0;
+        const pageLimit = 50;
+        while (offset < g.totalCount) {
+          const res = await window.ccPetAPI.cleanupGetResult({
+            scanId: scan.scanId,
+            groupId: g.id,
+            offset,
+            limit: pageLimit,
+          });
+          if (scan.scanId !== cleanupState.activeScanId) return;
+          if (!res?.ok || !Array.isArray(res.items) || !res.items.length) {
+            throw new Error(res?.error || '无法读取扫描明细，请重新扫描');
+          }
+          for (const it of res.items) {
+            if (!seen.has(it.id)) {
+              seen.add(it.id);
+              all.push(it);
+            }
+          }
+          offset += res.items.length;
+          if (res.items.length < pageLimit) break;
+        }
+        if (g.deleteMode !== 'empty_recycle' && all.length !== g.totalCount) {
+          throw new Error('扫描明细不完整，请重新扫描');
+        }
+        g.items = all;
+        if (scan.kind === 'duplicates' && all.length) {
+          const rec = all.find((i) => i.keepRecommended) || all[0];
+          cleanupState.dupKeepMap[g.id] = rec.id;
+        }
+      } catch (err) {
+        if (scan.scanId === cleanupState.activeScanId) {
+          cleanupState.activeScanId = null;
+          cleanupState.deleteError = err.message;
+        }
+      } finally {
+        g._loadingItems = false;
+        if (currentTab === 'cleanup') renderCleanupTab();
+      }
+    }
+
+    function applyScanResultToState(res) {
+      cleanupState.scanning = false;
+      cleanupState.scanId = null;
+      if (!res?.ok) {
+        cleanupState.deleteError = res?.error || '扫描失败，请重新扫描';
+        return;
+      }
+      cleanupState.activeScanId = res.scanId;
+      cleanupState.results[res.kind] = res;
+      if (res.kind === 'rules') {
+        const badge = document.getElementById('countCleanup');
+        if (badge) badge.textContent = res.totalBytes > 0 ? fmtBytes(res.totalBytes) : '0';
+      }
+      for (const g of res.groups || []) {
+        if (!Array.isArray(g.items)) g.items = [];
+        if (g.defaultChecked && !g.requiresAdmin) {
+          cleanupState.selectedGroups.add(g.id);
+        } else {
+          cleanupState.selectedGroups.delete(g.id);
+        }
+        if (res.kind === 'duplicates' && g.totalCount > 0) {
+          if (g.items.length >= g.totalCount) {
+            const rec = g.items.find((i) => i.keepRecommended) || g.items[0];
+            cleanupState.dupKeepMap[g.id] = rec.id;
+          } else {
+            loadAllGroupItems(res, g);
+          }
+        }
+      }
+    }
+
+    async function startCleanupScan(mode = cleanupState.mode, opts = {}) {
+      if (cleanupState.scanning || cleanupState.deleting || !supportsManagement) return;
+      // Group and item IDs are only unique within a single scan.
+      cleanupState.scanId = null;
+      cleanupState.activeScanId = null;
+      cleanupState.earlyScans.clear();
+      cleanupState.dupKeepMap = {};
+      cleanupState.selectedGroups.clear();
+      cleanupState.excludedItems.clear();
+      cleanupState.expandedGroups.clear();
+      cleanupState.results = { rules: null, projects: null, duplicates: null };
+      cleanupState.mode = mode;
+      if (!opts.preserveDeleteResult) {
+        cleanupState.lastDeleteResult = null;
+        cleanupState.deleteError = null;
+      }
+      cleanupState.scanning = true;
+      cleanupState.checkedFiles = 0;
+      cleanupState.foundBytes = 0;
+      renderCleanupTab();
+      const payload = { kind: mode };
+      if (mode === 'projects') payload.roots = cleanupState.settings.projectRoots || [];
+      if (mode === 'duplicates') {
+        payload.roots = cleanupState.settings.duplicateRoots || [];
+        payload.minSize = Number(cleanupState.settings.minDuplicateSize || 1048576);
+      }
+      try {
+        const r = await window.ccPetAPI.cleanupScan(payload);
+        if (!r?.ok || !r.scanId) throw new Error(r?.error || '启动扫描失败');
+        cleanupState.scanId = r.scanId;
+        const early = cleanupState.earlyScans.get(r.scanId);
+        if (early) applyScanResultToState(early);
+      } catch (err) {
+        cleanupState.scanning = false;
+        cleanupState.deleteError = err.message;
+      } finally {
+        cleanupState.earlyScans.clear();
+        renderCleanupTab();
+      }
+    }
+
+    function renderCleanupGroupCard(g, scanKind) {
+      const expanded = cleanupState.expandedGroups.has(g.id);
+      const checked = cleanupState.selectedGroups.has(g.id);
+      const items = g.items || [];
+      const hasDetails = g.totalCount > 0;
+      const itemsHtml = expanded
+        ? `<div class="cleanup-items" data-cleanup-details="${escapeHtml(g.id)}">${g._loadingItems
+            ? '<div class="cleanup-item-row" style="color:#9ca3af;">正在加载明细…</div>'
+            : items
+                .map((it) => {
+                  if (scanKind === 'duplicates') {
+                    const isKeep = cleanupState.dupKeepMap[g.id] === it.id;
+                    return `<div class="cleanup-item-row">
+                      <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                        <input type="radio" name="dupkeep-${escapeHtml(g.id)}" data-dup-keep="${escapeHtml(g.id)}" value="${escapeHtml(it.id)}" ${isKeep ? 'checked' : ''} />
+                        <span style="color:${isKeep ? '#34d399' : '#9ca3af'};">${isKeep ? '保留' : '删除'}</span>
+                      </label>
+                      <span class="cleanup-item-path" title="${escapeHtml(it.path)}">${escapeHtml(it.path)}</span>
+                      <span>${fmtBytes(it.size)}</span>
+                    </div>`;
+                  }
+                  const itemChecked = !cleanupState.excludedItems.has(it.id);
+                  return `<div class="cleanup-item-row">
+                    <input type="checkbox" data-cleanup-item="${escapeHtml(it.id)}" ${itemChecked ? 'checked' : ''} ${g.requiresAdmin ? 'disabled' : ''} />
+                    <span class="cleanup-item-path" title="${escapeHtml(it.path)}">${escapeHtml(it.path)}</span>
+                    <span>${fmtBytes(it.size)}</span>
+                  </div>`;
+                })
+                .join('')}</div>`
+        : '';
+
+      const recTag = g.recommended ? '<span class="tag-pill rec">推荐清理</span>' : '';
+      const artTags = (g.artifactTypes || []).map((t) => `<span class="tag-pill">${escapeHtml(t)}</span>`).join(' ');
+      const warnHtml = g.warning ? `<div class="cleanup-warn">⚠ ${escapeHtml(g.warning)}</div>` : '';
+      const actText = g.lastActivityMs ? ` · 最后活动 ${fmtTimeAgo(g.lastActivityMs)}` : '';
+
+      return `<div class="cleanup-card">
+        <div class="cleanup-row">
+          ${scanKind === 'duplicates' ? '' : `<input type="checkbox" data-cleanup-group="${escapeHtml(g.id)}" ${checked ? 'checked' : ''} ${g.requiresAdmin ? 'disabled' : ''} />`}
+          <div class="cleanup-row-main">
+            <div class="cleanup-title">${escapeHtml(g.title)} ${recTag} ${artTags}</div>
+            <div class="cleanup-desc">${escapeHtml(g.description)}${escapeHtml(actText)}</div>
+            ${warnHtml}
+          </div>
+          <span class="cleanup-size">${g.requiresAdmin ? '—' : fmtBytes(scanKind === 'duplicates' ? g.reclaimableBytes : g.totalBytes)}</span>
+          <span class="cleanup-count">${g.requiresAdmin ? '需管理员，已跳过' : `${g.totalCount} 个`}</span>
+          ${modeBadgeHtml(g.deleteMode)}
+          ${hasDetails ? `<button class="btn btn-icon" data-cleanup-expand="${escapeHtml(g.id)}" title="展开详情">${expanded ? '▾' : '▸'}</button>` : ''}
+        </div>
+        ${itemsHtml}
+      </div>`;
+    }
+
+    // Checkbox changes only affect the totals and action state. Keep the focused
+    // control and both scroll containers mounted while the user makes selections.
+    function updateCleanupFooter() {
+      const scan = cleanupState.results[cleanupState.mode];
+      const stats = computeSelectedStats(scan);
+      document.getElementById('cleanupSelectedBytes').textContent = fmtBytes(stats.totalBytes);
+      document.getElementById('cleanupRecycleBytes').textContent = fmtBytes(stats.recycleBytes);
+      document.getElementById('cleanupExecuteBtn').disabled =
+        stats.loading || !stats.selections.length || cleanupState.scanning || cleanupState.deleting;
+    }
+
+    function renderCleanupTab() {
+      if (currentTab !== 'cleanup') return;
+      const body = document.getElementById('mainBody');
+      const scan = cleanupState.results[cleanupState.mode];
+      const isExpired = Boolean(scan && scan.scanId !== cleanupState.activeScanId);
+      // Expanding a group and finishing a page load still rebuild the list.
+      // Only restore positions belonging to this scan.
+      const previous = body.querySelector('.cleanup-list');
+      const sameScan = scan && previous?.dataset.scanId === scan.scanId;
+      const listTop = sameScan ? previous.scrollTop : 0;
+      const detailTops = new Map();
+      if (sameScan) {
+        previous.querySelectorAll('[data-cleanup-details]').forEach(el => {
+          if (el.scrollTop) detailTops.set(el.dataset.cleanupDetails, el.scrollTop);
+        });
+      }
+
+      let headerMeta = scan ? `可释放 ${fmtBytes(scan.totalBytes)} · 上次扫描 ${fmtTimeAgo(scan.scannedAt)}` : '尚未扫描';
+      if (isExpired) {
+        headerMeta = '该扫描结果已过期，请点击「重新扫描」';
+      } else if (cleanupState.scanning) {
+        headerMeta = `扫描中… 已检查 ${cleanupState.checkedFiles.toLocaleString()} 个文件`;
+      } else if (cleanupState.deleting) {
+        headerMeta = `正在清理 ${cleanupState.deleteDoneCount} / ${cleanupState.deleteTotalCount}…`;
+      }
+
+      const progressHtml = cleanupState.scanning
+        ? `<div class="cleanup-prog-bar"><div class="cleanup-prog-fill" style="width:65%;"></div></div>`
+        : '';
+
+      let rootsBarHtml = '';
+      if (cleanupState.mode === 'projects') {
+        const rootsText = cleanupState.drafts.projectRootsText !== null
+          ? cleanupState.drafts.projectRootsText
+          : (cleanupState.settings.projectRoots || []).join('; ');
+        rootsBarHtml = `<div class="cleanup-input-row">
+          <span style="font-size:12px;color:#9ca3af;">项目根目录：</span>
+          <input class="cleanup-input" id="cleanupProjectRootsInput" value="${escapeHtml(rootsText)}" placeholder="例如 D:\\48174\\projects（多个用分号分隔）" />
+          <button class="btn" id="saveProjectRootsBtn">保存并扫描</button>
+        </div>`;
+      } else if (cleanupState.mode === 'duplicates') {
+        const rootsText = cleanupState.drafts.duplicateRootsText !== null
+          ? cleanupState.drafts.duplicateRootsText
+          : (cleanupState.settings.duplicateRoots || []).join('; ');
+        const minMb = cleanupState.drafts.minMb !== null
+          ? cleanupState.drafts.minMb
+          : Math.round(Number(cleanupState.settings.minDuplicateSize || 1048576) / 1048576);
+        rootsBarHtml = `<div class="cleanup-input-row">
+          <span style="font-size:12px;color:#9ca3af;">查重目录：</span>
+          <input class="cleanup-input" id="cleanupDupRootsInput" value="${escapeHtml(rootsText)}" placeholder="输入要查重的文件夹（多个用分号分隔）" />
+          <span style="font-size:12px;color:#9ca3af;">最小 MB：</span>
+          <input class="cleanup-input" id="cleanupMinMbInput" type="number" min="1" value="${escapeHtml(String(minMb))}" style="max-width:72px;min-width:60px;" />
+          <button class="btn" id="saveDupRootsBtn">保存并查重</button>
+        </div>`;
+      }
+
+      let resultBannerHtml = '';
+      if (cleanupState.deleteError) {
+        resultBannerHtml += `<div class="cleanup-card" style="border-color:#991b1b;background:rgba(153,27,27,0.22);">
+          <div class="cleanup-row">
+            <div class="cleanup-row-main">
+              <div class="cleanup-title" style="color:#fca5a5;">⚠ ${escapeHtml(cleanupState.deleteError)}</div>
+            </div>
+            <button class="btn" id="dismissDeleteErrBtn">关闭</button>
+          </div>
+        </div>`;
+      }
+      if (cleanupState.lastDeleteResult) {
+        const dr = cleanupState.lastDeleteResult;
+        const skippedList = cleanupState.showSkipped && (dr.skipped || []).length
+          ? `<div class="cleanup-items">${dr.skipped.map((s) => `<div class="cleanup-item-row"><span class="cleanup-item-path">${escapeHtml(s.path)}</span><span style="color:#fbbf24;">${escapeHtml(s.reason)}</span></div>`).join('')}</div>`
+          : '';
+        resultBannerHtml += `<div class="cleanup-card" style="border-color:#065f46;background:rgba(6,95,70,0.18);">
+          <div class="cleanup-row">
+            <div class="cleanup-row-main">
+              <div class="cleanup-title">✨ 已释放 ${fmtBytes(dr.freedBytes)} · 清理 ${dr.deletedCount} 个 · 跳过 ${dr.skippedCount} 个</div>
+            </div>
+            ${dr.skippedCount > 0 ? `<button class="btn" id="toggleSkippedBtn">${cleanupState.showSkipped ? '收起跳过原因' : '查看跳过原因'}</button>` : ''}
+          </div>
+          ${skippedList}
+        </div>`;
+      }
+
+      let listHtml = '';
+      if (!scan && !cleanupState.scanning) {
+        listHtml = `<div class="empty" style="padding:36px 16px;">
+          <div style="margin-bottom:12px;color:#9ca3af;">点击下方按钮开始扫描磁盘垃圾、开发缓存与重复文件</div>
+          <button class="btn" id="cleanupEmptyScanBtn" style="background:#2563eb;border-color:#3b82f6;color:#fff;padding:8px 18px;font-size:13px;">开始扫描</button>
+        </div>`;
+      } else if (scan && (!scan.groups || scan.groups.length === 0)) {
+        listHtml = '<div class="empty">很干净，没什么可清理的 ✨</div>';
+      } else if (scan) {
+        if (cleanupState.mode === 'rules') {
+          const safeGroups = scan.groups.filter((g) => g.risk === 'safe');
+          const confirmGroups = scan.groups.filter((g) => g.risk !== 'safe');
+          if (safeGroups.length) {
+            listHtml += `<div class="cleanup-section-hdr"><span class="risk-dot safe"></span>安全可清理</div>`;
+            listHtml += safeGroups.map((g) => renderCleanupGroupCard(g, 'rules')).join('');
+          }
+          if (confirmGroups.length) {
+            listHtml += `<div class="cleanup-section-hdr"><span class="risk-dot confirm"></span>需要确认</div>`;
+            listHtml += confirmGroups.map((g) => renderCleanupGroupCard(g, 'rules')).join('');
+          }
+        } else if (cleanupState.mode === 'projects') {
+          listHtml += `<div class="cleanup-section-hdr"><span class="risk-dot confirm"></span>项目构建产物（建议清理 90 天未动的项目）</div>`;
+          listHtml += scan.groups.map((g) => renderCleanupGroupCard(g, 'projects')).join('');
+        } else {
+          listHtml += `<div class="cleanup-section-hdr"><span class="risk-dot user_files"></span>重复文件组（每组默认保留 1 份，其余移入回收站）</div>`;
+          listHtml += scan.groups.map((g) => renderCleanupGroupCard(g, 'duplicates')).join('');
+        }
+      }
+
+      body.innerHTML = `<div class="cleanup-wrap">
+        <div class="cleanup-top">
+          <div style="flex:1;min-width:0;">
+            <div class="cleanup-total">${scan ? `可释放 ${fmtBytes(scan.totalBytes)}` : '磁盘清理'}</div>
+            <div class="cleanup-sub">${escapeHtml(headerMeta)}</div>
+            ${progressHtml}
+          </div>
+          <div style="display:flex;gap:6px;">
+            ${cleanupState.scanning
+              ? `<button class="btn" id="cleanupCancelBtn" ${cleanupState.scanId ? '' : 'disabled'}>取消扫描</button>`
+              : `<button class="btn" id="cleanupRescanBtn" ${cleanupState.deleting ? 'disabled' : ''}>${scan ? '重新扫描' : '开始扫描'}</button>`}
+          </div>
+        </div>
+        <div class="cleanup-modes">
+          <button class="cleanup-mode-btn ${cleanupState.mode === 'rules' ? 'active' : ''}" data-cleanup-mode="rules">垃圾文件</button>
+          <button class="cleanup-mode-btn ${cleanupState.mode === 'projects' ? 'active' : ''}" data-cleanup-mode="projects">项目产物</button>
+          <button class="cleanup-mode-btn ${cleanupState.mode === 'duplicates' ? 'active' : ''}" data-cleanup-mode="duplicates">重复文件</button>
+        </div>
+        ${rootsBarHtml}
+        ${resultBannerHtml}
+        <div class="cleanup-list" data-scan-id="${escapeHtml(scan?.scanId || '')}">${listHtml}</div>
+        <div class="cleanup-footer">
+          <div style="font-size:12px;color:#cbd5e1;">已选 <b id="cleanupSelectedBytes"></b>（其中 <span id="cleanupRecycleBytes"></span> 移入回收站）</div>
+          <button class="btn" id="cleanupExecuteBtn" disabled>清理</button>
+        </div>
+      </div>`;
+      updateCleanupFooter();
+      if (sameScan) {
+        const list = body.querySelector('.cleanup-list');
+        list.scrollTop = listTop;
+        list.querySelectorAll('[data-cleanup-details]').forEach(el => {
+          el.scrollTop = detailTops.get(el.dataset.cleanupDetails) || 0;
+        });
+      }
+    }
+
+    function openCleanupConfirmModal() {
+      const scan = cleanupState.results[cleanupState.mode];
+      const stats = computeSelectedStats(scan);
+      if (!scan || !stats.selections.length) return;
+      const lines = [];
+      if (stats.permBytes > 0) {
+        lines.push(`<div>• <b>永久删除</b>：${fmtBytes(stats.permBytes)}（无法恢复）</div>`);
+      }
+      if (stats.recycleBytes > 0) {
+        lines.push(`<div>• <b>移入回收站</b>：${fmtBytes(stats.recycleBytes)}（可在回收站还原）</div>`);
+      }
+      if (stats.emptyBytes > 0) {
+        lines.push(`<div style="color:#fca5a5;">• <b>清空回收站</b>：${fmtBytes(stats.emptyBytes)}（⚠️ 清空后无法恢复！）</div>`);
+      }
+      document.getElementById('cleanupConfirmBody').innerHTML = lines.join('');
+      document.getElementById('cleanupConfirmModal').classList.add('open');
+    }
+
+    document.getElementById('closeCleanupModal').addEventListener('click', () => {
+      document.getElementById('cleanupConfirmModal').classList.remove('open');
+    });
+    document.getElementById('cancelCleanupConfirmBtn').addEventListener('click', () => {
+      document.getElementById('cleanupConfirmModal').classList.remove('open');
+    });
+    document.getElementById('execCleanupConfirmBtn').addEventListener('click', async () => {
+      document.getElementById('cleanupConfirmModal').classList.remove('open');
+      const scan = cleanupState.results[cleanupState.mode];
+      const stats = computeSelectedStats(scan);
+      if (!scan || !stats.selections.length) return;
+      cleanupState.deleting = true;
+      cleanupState.deleteError = null;
+      cleanupState.activeJobId = null;
+      cleanupState.earlyJobs.clear();
+      cleanupState.deleteDoneCount = 0;
+      cleanupState.deleteTotalCount = 0;
+      renderCleanupTab();
+      try {
+        const res = await window.ccPetAPI.cleanupDelete({
+          scanId: scan.scanId,
+          selections: stats.selections,
+          dryRun: false,
+        });
+        if (!res?.ok || !res.jobId) throw new Error(res?.error || '扫描结果已过期，请重新扫描');
+        cleanupState.activeJobId = res.jobId;
+        const early = cleanupState.earlyJobs.get(res.jobId);
+        cleanupState.earlyJobs.clear();
+        if (early) finishCleanupJob(early);
+      } catch (err) {
+        cleanupState.deleting = false;
+        cleanupState.deleteError = err?.message || '清理请求失败，请重试';
+        renderCleanupTab();
+      }
+    });
+
+    document.getElementById('mainBody').addEventListener('click', async (e) => {
+      if (currentTab !== 'cleanup') return;
+      const modeBtn = e.target.closest('[data-cleanup-mode]');
+      if (modeBtn) {
+        cleanupState.mode = modeBtn.getAttribute('data-cleanup-mode');
+        renderCleanupTab();
+        return;
+      }
+      if (e.target.id === 'cleanupRescanBtn' || e.target.id === 'cleanupEmptyScanBtn') {
+        startCleanupScan(cleanupState.mode);
+        return;
+      }
+      if (e.target.id === 'cleanupCancelBtn') {
+        if (cleanupState.scanId) {
+          try {
+            await window.ccPetAPI.cleanupCancel(cleanupState.scanId);
+          } catch (err) {
+            cleanupState.deleteError = err.message;
+            renderCleanupTab();
+          }
+        }
+        return;
+      }
+      if (e.target.id === 'cleanupExecuteBtn') {
+        openCleanupConfirmModal();
+        return;
+      }
+      if (e.target.id === 'toggleSkippedBtn') {
+        cleanupState.showSkipped = !cleanupState.showSkipped;
+        renderCleanupTab();
+        return;
+      }
+      if (e.target.id === 'dismissDeleteErrBtn') {
+        cleanupState.deleteError = null;
+        renderCleanupTab();
+        return;
+      }
+      if (e.target.id === 'saveProjectRootsBtn') {
+        const raw = document.getElementById('cleanupProjectRootsInput')?.value || '';
+        const roots = raw.split(/[;；\n]/).map((s) => s.trim()).filter(Boolean);
+        if (await saveCleanupSettings({ projectRoots: roots })) {
+          cleanupState.drafts.projectRootsText = null;
+          startCleanupScan('projects');
+        }
+        return;
+      }
+      if (e.target.id === 'saveDupRootsBtn') {
+        const raw = document.getElementById('cleanupDupRootsInput')?.value || '';
+        const roots = raw.split(/[;；\n]/).map((s) => s.trim()).filter(Boolean);
+        const mb = Math.max(1, Number(document.getElementById('cleanupMinMbInput')?.value || 1));
+        if (await saveCleanupSettings({ duplicateRoots: roots, minDuplicateSize: Math.round(mb * 1048576) })) {
+          cleanupState.drafts.duplicateRootsText = null;
+          cleanupState.drafts.minMb = null;
+          startCleanupScan('duplicates');
+        }
+        return;
+      }
+      const expBtn = e.target.closest('[data-cleanup-expand]');
+      if (expBtn) {
+        const gid = expBtn.getAttribute('data-cleanup-expand');
+        if (cleanupState.expandedGroups.has(gid)) {
+          cleanupState.expandedGroups.delete(gid);
+          renderCleanupTab();
+        } else {
+          cleanupState.expandedGroups.add(gid);
+          const scan = cleanupState.results[cleanupState.mode];
+          const grp = scan?.groups?.find((x) => x.id === gid);
+          if (scan && grp && grp.totalCount > 0 && (!grp.items || grp.items.length < grp.totalCount)) {
+            loadAllGroupItems(scan, grp);
+          } else {
+            renderCleanupTab();
+          }
+        }
+      }
+    });
+
+    document.getElementById('mainBody').addEventListener('input', (e) => {
+      if (currentTab !== 'cleanup') return;
+      if (e.target.id === 'cleanupProjectRootsInput') {
+        cleanupState.drafts.projectRootsText = e.target.value;
+      } else if (e.target.id === 'cleanupDupRootsInput') {
+        cleanupState.drafts.duplicateRootsText = e.target.value;
+      } else if (e.target.id === 'cleanupMinMbInput') {
+        cleanupState.drafts.minMb = e.target.value;
+      }
+    });
+
+    document.getElementById('mainBody').addEventListener('change', (e) => {
+      if (currentTab !== 'cleanup') return;
+      const gChk = e.target.closest('[data-cleanup-group]');
+      if (gChk) {
+        const gid = gChk.getAttribute('data-cleanup-group');
+        if (gChk.checked) cleanupState.selectedGroups.add(gid);
+        else cleanupState.selectedGroups.delete(gid);
+        updateCleanupFooter();
+        return;
+      }
+      const iChk = e.target.closest('[data-cleanup-item]');
+      if (iChk) {
+        const iid = iChk.getAttribute('data-cleanup-item');
+        if (iChk.checked) cleanupState.excludedItems.delete(iid);
+        else cleanupState.excludedItems.add(iid);
+        updateCleanupFooter();
+        return;
+      }
+      const dRad = e.target.closest('[data-dup-keep]');
+      if (dRad) {
+        const gid = dRad.getAttribute('data-dup-keep');
+        cleanupState.dupKeepMap[gid] = dRad.value;
+        document.querySelectorAll(`[data-dup-keep="${CSS.escape(gid)}"]`).forEach((inp) => {
+          const lbl = inp.nextElementSibling;
+          if (lbl) {
+            const isK = inp.value === dRad.value;
+            lbl.style.color = isK ? '#34d399' : '#9ca3af';
+            lbl.textContent = isK ? '保留' : '删除';
+          }
+        });
+        updateCleanupFooter();
+      }
+    });
+
+    async function saveCleanupSettings(patch) {
+      if (cleanupState.scanning || cleanupState.deleting) return false;
+      try {
+        const settings = await window.ccPetAPI.cleanupSetSettings(patch);
+        if (!settings || settings.ok === false) throw new Error(settings?.error || '保存清理设置失败');
+        cleanupState.settings = settings;
+        return true;
+      } catch (err) {
+        cleanupState.deleteError = err.message;
+        renderCleanupTab();
+        return false;
+      }
+    }
+
+    window.ccPetAPI.onCleanupProgress((p) => {
+      if (!cleanupState.scanning || !p?.scanId || p.scanId !== cleanupState.scanId) return;
+      cleanupState.checkedFiles = p.checkedFiles || 0;
+      cleanupState.foundBytes = p.foundBytes || 0;
+      if (currentTab === 'cleanup') renderCleanupTab();
+    });
+    window.ccPetAPI.onCleanupScanDone((res) => {
+      if (!cleanupState.scanning || !res?.scanId) return;
+      if (!cleanupState.scanId) {
+        cleanupState.earlyScans.set(res.scanId, res);
+        return;
+      }
+      if (res.scanId !== cleanupState.scanId) return;
+      applyScanResultToState(res);
+      if (currentTab === 'cleanup') renderCleanupTab();
+    });
+    window.ccPetAPI.onCleanupDeleteProgress((p) => {
+      if (!cleanupState.deleting || !p?.jobId || p.jobId !== cleanupState.activeJobId) return;
+      cleanupState.deleteDoneCount = p.done || 0;
+      cleanupState.deleteTotalCount = p.total || 0;
+      if (currentTab === 'cleanup') renderCleanupTab();
+    });
+    window.ccPetAPI.onCleanupDeleteDone((res) => {
+      if (!cleanupState.deleting || !res?.jobId) return;
+      if (!cleanupState.activeJobId) {
+        cleanupState.earlyJobs.set(res.jobId, res);
+        return;
+      }
+      if (res.jobId === cleanupState.activeJobId) finishCleanupJob(res);
+    });
+    function finishCleanupJob(res) {
+      cleanupState.deleting = false;
+      cleanupState.activeJobId = null;
+      if (res && res.ok) {
+        cleanupState.lastDeleteResult = res;
+        startCleanupScan(cleanupState.mode, { preserveDeleteResult: true });
+      } else {
+        cleanupState.deleteError = res?.error || '清理未完成，请重新扫描';
+        renderCleanupTab();
+      }
+    }
+    window.ccPetAPI.onOpenCleanup(() => {
+      if (!supportsManagement) return;
+      currentTab = 'cleanup';
+      document.querySelectorAll('.subtab').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === 'cleanup'));
+      renderCleanupTab();
+      if (!cleanupState.results[cleanupState.mode] && !cleanupState.scanning) {
+        startCleanupScan(cleanupState.mode);
+      }
+    });
+
+    // Never send provider mutations to an older backend that edited CC Switch.
+    window.ccPetAPI.listProviders().then(data => {
+      providerApiReady = data?.ok && Array.isArray(data.providers);
+    }).catch((err) => {
+      backendNote = err.status === 404
+        ? '当前是 Node 兼容模式或旧版服务。请重启 Rust 版以切换厂商。'
+        : '读取厂商库失败，请检查权限并重启桌宠。';
+    }).finally(() => {
+      if (currentTab === 'providers') renderProviders(latestData?.subscriptions || []);
+    });
+    window.ccPetAPI.cleanupGetSettings().then((settings) => {
+      cleanupState.settings = settings;
+      supportsManagement = true;
+      document.querySelector('[data-tab=cleanup]').style.display = '';
+    }).catch(() => {});
+  </script>
+</body>
+</html>

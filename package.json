@@ -1,0 +1,11 @@
+{
+  "name": "cc-pet",
+  "version": "1.0.0",
+  "description": "Desktop pet plugin for monitoring CC Switch subscriptions, model usage, quota, and TTFT latency",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "node src/main/start.js",
+    "start:node": "node src/main/main.js",
+    "test:contract": "node --test --test-concurrency=3 \"tests/contract/*.test.mjs\""
+  }
+}

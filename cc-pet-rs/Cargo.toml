@@ -1,0 +1,58 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/core",
+  "crates/sources",
+  "crates/live",
+  "crates/cleaner",
+  "crates/server",
+  "crates/app",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+
+[workspace.dependencies]
+cc-pet-core = { path = "crates/core" }
+cc-pet-sources = { path = "crates/sources" }
+cc-pet-live = { path = "crates/live" }
+cc-pet-cleaner = { path = "crates/cleaner" }
+cc-pet-server = { path = "crates/server" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+tokio-stream = "0.1"
+futures-util = "0.3"
+anyhow = "1"
+thiserror = "2"
+regex = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+zstd = "0.13"
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rayon = "1"
+jwalk = "0.8"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+blake3 = "1"
+base64 = "0.22"
+url = "2"
+notify = "8"
+windows = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_System_Com",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Ioctl",
+  "Win32_System_IO",
+  "Win32_System_Threading",
+  "Win32_System_JobObjects",
+  "Win32_System_Registry",
+  "Win32_Security",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_SystemInformation",
+] }

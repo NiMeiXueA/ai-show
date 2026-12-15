@@ -1,0 +1,93 @@
+{
+  "_comment": [
+    "Language-neutral cases for pure helpers. Node runs them in ../units.test.mjs; the Rust",
+    "rewrite must load this same file from its own tests (cargo test) and pass every case.",
+    "Times written without a zone ('2026-03-01T10:00:00') are LOCAL time; 'Z' means UTC.",
+    "Durations are milliseconds. 'resetsAt'/'now' may be a local time string or epoch ms."
+  ],
+
+  "computeWindowPace": [
+    { "name": "no reset time: unused", "in": { "usedPercent": 0 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 0, "timePercent": null, "delta": null, "status": "slow", "label": "充裕" } },
+    { "name": "no reset time: normal", "in": { "usedPercent": 50 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 50, "timePercent": null, "delta": null, "status": "normal", "label": "" } },
+    { "name": "no reset time: high", "in": { "usedPercent": 70 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 70, "timePercent": null, "delta": null, "status": "fast", "label": "偏高" } },
+    { "name": "no reset time: almost out", "in": { "usedPercent": 95 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 95, "timePercent": null, "delta": null, "status": "danger", "label": "告急" } },
+    { "name": "reset already passed counts as no reset time", "in": { "usedPercent": 10, "resetsAt": "2026-03-01T09:00:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 10, "timePercent": null, "delta": null, "status": "normal", "label": "" } },
+    { "name": "usedPercent is clamped to 0..100", "in": { "usedPercent": 140 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 100, "timePercent": null, "delta": null, "status": "danger", "label": "告急" } },
+    { "name": "on pace", "in": { "usedPercent": 50, "resetsAt": "2026-03-01T12:30:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 50, "timePercent": 50, "delta": 0, "status": "normal", "label": "适中" } },
+    { "name": "slow (delta <= -12)", "in": { "usedPercent": 42, "resetsAt": "2026-03-01T12:00:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 42, "timePercent": 60, "delta": -18, "status": "slow", "label": "偏慢" } },
+    { "name": "unused with time left", "in": { "usedPercent": 0, "resetsAt": "2026-03-01T14:00:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 0, "timePercent": 20, "delta": -20, "status": "slow", "label": "充裕" } },
+    { "name": "fast (delta >= 12)", "in": { "usedPercent": 35, "resetsAt": "2026-03-01T14:00:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 35, "timePercent": 20, "delta": 15, "status": "fast", "label": "过快" } },
+    { "name": "danger (delta >= 30)", "in": { "usedPercent": 55, "resetsAt": "2026-03-01T14:00:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 55, "timePercent": 20, "delta": 35, "status": "danger", "label": "过快" } },
+    { "name": "high use but on pace", "in": { "usedPercent": 80, "resetsAt": "2026-03-01T11:00:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 80, "timePercent": 80, "delta": 0, "status": "normal", "label": "适中" } },
+    { "name": "danger (>= 75 used and delta >= 15)", "in": { "usedPercent": 80, "resetsAt": "2026-03-01T12:00:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 80, "timePercent": 60, "delta": 20, "status": "danger", "label": "过快" } },
+    { "name": "danger (>= 90 used)", "in": { "usedPercent": 92, "resetsAt": "2026-03-01T10:30:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 92, "timePercent": 90, "delta": 2, "status": "danger", "label": "告急" } },
+    { "name": "timePercent rounds to 0.1", "in": { "usedPercent": 10, "resetsAt": "2026-03-04T10:00:00", "windowMs": 604800000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 10, "timePercent": 57.1, "delta": -47.1, "status": "slow", "label": "偏慢" } },
+    { "name": "reset further away than the window => elapsed clamps to 0", "in": { "usedPercent": 5, "resetsAt": "2026-03-01T20:00:00", "windowMs": 18000000 }, "now": "2026-03-01T10:00:00",
+      "out": { "usedPercent": 5, "timePercent": 0, "delta": 5, "status": "normal", "label": "适中" } }
+  ],
+
+  "formatResetBrief": [
+    { "name": "no reset, unused", "resetsAt": null, "usedPercent": 0, "now": "2026-03-01T10:00:00", "out": "未触发" },
+    { "name": "no reset, used", "resetsAt": null, "usedPercent": 12, "now": "2026-03-01T10:00:00", "out": "" },
+    { "name": "past", "resetsAt": "2026-03-01T09:59:00", "usedPercent": 12, "now": "2026-03-01T10:00:00", "out": "即将更新" },
+    { "name": "minutes", "resetsAt": "2026-03-01T10:45:00", "usedPercent": 12, "now": "2026-03-01T10:00:00", "out": "10:45更新 · 45m" },
+    { "name": "whole hours", "resetsAt": "2026-03-01T12:00:00", "usedPercent": 12, "now": "2026-03-01T10:00:00", "out": "12:00更新 · 2h" },
+    { "name": "hours and minutes", "resetsAt": "2026-03-01T13:05:00", "usedPercent": 12, "now": "2026-03-01T10:00:00", "out": "13:05更新 · 3h5m" },
+    { "name": "59.5 min rounds to 60 => hours form", "resetsAt": "2026-03-01T10:59:30", "usedPercent": 1, "now": "2026-03-01T10:00:00", "out": "10:59更新 · 1h" },
+    { "name": "whole days", "resetsAt": "2026-03-04T10:00:00", "usedPercent": 12, "now": "2026-03-01T10:00:00", "out": "03/04 10:00 · 3天" },
+    { "name": "days and hours", "resetsAt": "2026-03-03T15:20:00", "usedPercent": 12, "now": "2026-03-01T10:00:00", "out": "03/03 15:20 · 2天5h" }
+  ],
+
+  "findPrice": {
+    "_pricing": ["claude-sonnet-4-5", "gpt-5", "gemini-3-pro", "glm-4.6-air"],
+    "cases": [
+      { "model": "claude-sonnet-4-5", "out": "claude-sonnet-4-5" },
+      { "model": "claude-sonnet-4-5-20250929", "out": "claude-sonnet-4-5", "why": "date suffix stripped" },
+      { "model": "claude-sonnet-4-5[1m]", "out": "claude-sonnet-4-5", "why": "[context] suffix stripped" },
+      { "model": "gemini-3-pro-high", "out": "gemini-3-pro", "why": "thinking-effort suffix stripped" },
+      { "model": "gemini-3-pro-xhigh", "out": "gemini-3-pro" },
+      { "model": "glm-4.6", "out": "glm-4.6-air", "why": "first pricing id starting with '<model>-'" },
+      { "model": "gpt-5-codex", "out": null },
+      { "model": "", "out": null },
+      { "model": null, "out": null }
+    ]
+  },
+
+  "parseAgyUsageOutput": [
+    { "name": "no quota lines", "stdout": "Logged in as someone\nNothing here\n", "out": null },
+    {
+      "name": "all four buckets, several reset formats",
+      "stdout": "Antigravity usage\r\nGemini Models  Five Hour Limit Remaining  75%  2026-03-01T12:00:00Z\r\nGemini Models  Weekly Limit Remaining  50.5%  2026-03-05 08:00 UTC\r\nClaude and GPT models  Five Hour Limit Remaining  20%  2026-03-01 18:00:00 +08:00\r\nClaude and GPT models  Weekly Limit Remaining 100%\r\n",
+      "out": {
+        "gemini-5h": { "remaining_fraction": 0.75, "reset_time": "2026-03-01T12:00:00.000Z" },
+        "gemini-weekly": { "remaining_fraction": 0.505, "reset_time": "2026-03-05T08:00:00.000Z" },
+        "3p-5h": { "remaining_fraction": 0.2, "reset_time": "2026-03-01T10:00:00.000Z" },
+        "3p-weekly": { "remaining_fraction": 1, "reset_time": null }
+      },
+      "_note": "reset_in_seconds depends on the current time and is not compared"
+    },
+    {
+      "name": "CST means +08:00; 1970 means no reset",
+      "stdout": "Gemini Models Five Hour Limit Remaining 10% 2026-03-01 18:00 CST\nGemini Models Weekly Limit Remaining 0% 1970-01-01 00:00 UTC\n",
+      "out": {
+        "gemini-5h": { "remaining_fraction": 0.1, "reset_time": "2026-03-01T10:00:00.000Z" },
+        "gemini-weekly": { "remaining_fraction": 0, "reset_time": null }
+      }
+    }
+  ]
+}

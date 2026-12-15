@@ -1,0 +1,26 @@
+# Rust build output
+cc-pet-rs/target/
+
+# Node
+node_modules/
+
+# Local diagnostics / scratch output
+diag-claude-output.txt
+scratch_test.json
+
+# PowerShell module analysis cache dropped into the repo root
+Microsoft/
+
+# Secrets / local settings
+.env
+.env.*
+*.local.json
+.claude/settings.local.json
+
+# OS / editor noise
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.log
