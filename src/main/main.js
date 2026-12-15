@@ -44,6 +44,9 @@ let currentRange = 'today';
 let dbWatcher = null;
 let codeWatchers = [];
 let refreshTimer = null;
+const AGY_QUOTA_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+let agyQuotaSyncTimer = null;
+let agyQuotaSyncInFlight = false;
 let wpfPetProcess = null;
 let bridgeServer = null;
 // Test hooks (contract tests in tests/contract rely on these; a Rust rewrite must honour them too):
@@ -1107,6 +1110,35 @@ function startWatchingDb() {
   refreshTimer = setInterval(() => {
     broadcastDashboardData();
   }, 15000);
+
+  // Periodically re-query Antigravity quota via `agy -p /usage`; otherwise the
+  // cached value only changes when the agy statusline runs or on manual refresh.
+  if (fs.existsSync(agyDir)) {
+    if (agyQuotaSyncTimer) clearInterval(agyQuotaSyncTimer);
+    syncAgyQuotaIfStale();
+    agyQuotaSyncTimer = setInterval(syncAgyQuotaIfStale, AGY_QUOTA_SYNC_INTERVAL_MS);
+  }
+}
+
+async function syncAgyQuotaIfStale() {
+  if (agyQuotaSyncInFlight) return;
+  const quotaFile = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'cc-pet-quota.json');
+  try {
+    const updatedAt = JSON.parse(fs.readFileSync(quotaFile, 'utf8'))?.updatedAt;
+    if (typeof updatedAt === 'number' && Date.now() - updatedAt < AGY_QUOTA_SYNC_INTERVAL_MS) return;
+  } catch {
+    // missing or unreadable cache: sync
+  }
+  agyQuotaSyncInFlight = true;
+  try {
+    await syncAgyQuotaViaCli();
+    clearAgyQuotaCache();
+    broadcastDashboardData();
+  } catch {
+    // keep the previous value on failure
+  } finally {
+    agyQuotaSyncInFlight = false;
+  }
 }
 
 function startCodeHotReload() {
@@ -1353,6 +1385,7 @@ function cleanupResources() {
   }
   codeWatchers = [];
   if (refreshTimer) clearInterval(refreshTimer);
+  if (agyQuotaSyncTimer) clearInterval(agyQuotaSyncTimer);
   if (diagTimer) clearInterval(diagTimer);
   if (preheatManager) preheatManager.stop();
 }

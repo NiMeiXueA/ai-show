@@ -4,7 +4,7 @@ use cc_pet_cleaner::CleanerManager;
 use cc_pet_live::{LiveState, PreheatManager};
 use cc_pet_server::{
     build_router, file_to_data_url, find_repo_root, load_pet_config, refresh_all_data_with_agy_cli,
-    PlatformHooks, Rect, ServerState, PANEL_HEIGHT, PANEL_WIDTH,
+    sync_agy_quota_if_stale, PlatformHooks, AGY_QUOTA_SYNC_INTERVAL_MS, Rect, ServerState, PANEL_HEIGHT, PANEL_WIDTH,
 };
 use cc_pet_sources::{default_db_path, home_dir, SourcesState};
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -548,6 +548,22 @@ fn start_watchers(state: Arc<ServerState>) {
             s.broadcast_dashboard_data(None);
         }
     });
+
+    // Periodically re-query Antigravity quota via `agy -p /usage`; otherwise the
+    // cached value only changes when the agy statusline runs or on manual refresh.
+    if home_dir().join(".gemini").join("antigravity-cli").exists() {
+        let s = Arc::clone(&state);
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_millis(
+                AGY_QUOTA_SYNC_INTERVAL_MS as u64,
+            ));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                interval.tick().await;
+                sync_agy_quota_if_stale(&s).await;
+            }
+        });
+    }
 }
 
 fn launch_agy() -> Result<i32, String> {

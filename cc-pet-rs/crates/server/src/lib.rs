@@ -1449,6 +1449,31 @@ pub async fn refresh_all_data_with_agy_cli(state: &Arc<ServerState>) -> Value {
     res
 }
 
+/// Interval of the periodic background `agy -p /usage` sync.
+pub const AGY_QUOTA_SYNC_INTERVAL_MS: i64 = 5 * 60 * 1000;
+
+/// Periodic background sync of Antigravity quota. Skips when the cache file was
+/// updated recently (e.g. the agy statusline is actively writing it), so we don't
+/// spawn a redundant CLI process. Silent: no `agy-quota-synced` event, old value
+/// is kept on failure.
+pub async fn sync_agy_quota_if_stale(state: &Arc<ServerState>) {
+    let quota_file = cc_pet_sources::home_dir()
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("cc-pet-quota.json");
+    let updated_at = std::fs::read_to_string(&quota_file)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.get("updatedAt").and_then(|t| t.as_i64()));
+    if updated_at.is_some_and(|t| now_ms() - t < AGY_QUOTA_SYNC_INTERVAL_MS) {
+        return;
+    }
+    if sync_agy_quota_via_cli(&state.live).await.is_ok() {
+        state.clear_agy_quota_cache();
+        state.broadcast_dashboard_data(None);
+    }
+}
+
 async fn get_refresh_data(State(state): State<Arc<ServerState>>) -> Json<Value> {
     let s = Arc::clone(&state);
     tokio::spawn(async move {
