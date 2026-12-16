@@ -849,6 +849,306 @@ pub async fn fetch_claude_oauth_quota(live: &LiveState) -> Result<Value, String>
     }
 }
 
+fn quote_win32_arg(arg: &str) -> String {
+    if arg.is_empty() {
+        return "\"\"".to_string();
+    }
+    if !arg.bytes().any(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'"')) {
+        return arg.to_string();
+    }
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        if ch == '\\' {
+            backslashes += 1;
+        } else if ch == '"' {
+            for _ in 0..(backslashes * 2 + 1) {
+                out.push('\\');
+            }
+            out.push('"');
+            backslashes = 0;
+        } else {
+            for _ in 0..backslashes {
+                out.push('\\');
+            }
+            out.push(ch);
+            backslashes = 0;
+        }
+    }
+    for _ in 0..(backslashes * 2) {
+        out.push('\\');
+    }
+    out.push('"');
+    out
+}
+
+fn to_wide_null(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn build_win32_env_block(
+    envs: Option<&[(String, String)]>,
+    removed_envs: &[&str],
+) -> Vec<u16> {
+    use std::collections::BTreeMap;
+    use std::ffi::OsString;
+
+    let mut map: BTreeMap<String, (OsString, OsString)> = BTreeMap::new();
+    for (k, v) in std::env::vars_os() {
+        let upper = k.to_string_lossy().to_ascii_uppercase();
+        map.insert(upper, (k, v));
+    }
+    for k in removed_envs {
+        map.remove(&k.to_ascii_uppercase());
+    }
+    if let Some(pairs) = envs {
+        for (k, v) in pairs {
+            map.insert(
+                k.to_ascii_uppercase(),
+                (OsString::from(k), OsString::from(v)),
+            );
+        }
+    }
+
+    let mut block = Vec::new();
+    for (_, (k, v)) in map {
+        let k_str = k.to_string_lossy();
+        let v_str = v.to_string_lossy();
+        block.extend(k_str.encode_utf16());
+        block.push(b'=' as u16);
+        block.extend(v_str.encode_utf16());
+        block.push(0);
+    }
+    block.push(0);
+    block
+}
+
+fn run_hidden_command_blocking(
+    cmd: &str,
+    args: &[String],
+    timeout_ms: u64,
+    envs: Option<&[(String, String)]>,
+    removed_envs: &[String],
+    cwd: Option<&Path>,
+) -> Result<String, (Option<i32>, String)> {
+    use std::io::Read;
+    use std::os::windows::io::FromRawHandle;
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::Foundation::{
+        CloseHandle, SetHandleInformation, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, HANDLE,
+        HANDLE_FLAG_INHERIT, WAIT_TIMEOUT,
+    };
+    use windows::Win32::Security::SECURITY_ATTRIBUTES;
+    use windows::Win32::System::Pipes::CreatePipe;
+    use windows::Win32::System::StationsAndDesktops::{
+        CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS,
+    };
+    use windows::Win32::System::Threading::{
+        CreateProcessW, GetExitCodeProcess, TerminateProcess, WaitForSingleObject,
+        CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION,
+        STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOW,
+    };
+
+    let command_line_str = std::iter::once(quote_win32_arg(cmd))
+        .chain(args.iter().map(|a| quote_win32_arg(a)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut cmd_wide = to_wide_null(&command_line_str);
+
+    let removed_refs: Vec<&str> = removed_envs.iter().map(|s| s.as_str()).collect();
+    let use_custom_env = envs.is_some_and(|e| !e.is_empty()) || !removed_refs.is_empty();
+    let env_block = if use_custom_env {
+        Some(build_win32_env_block(envs, &removed_refs))
+    } else {
+        None
+    };
+
+    let cwd_wide = cwd.map(|p| to_wide_null(&p.to_string_lossy()));
+
+    unsafe {
+        let desk_name = to_wide_null("CcPetHidden");
+        let h_desk = CreateDesktopW(
+            PCWSTR(desk_name.as_ptr()),
+            PCWSTR::null(),
+            None,
+            DESKTOP_CONTROL_FLAGS(0),
+            0x0000_01FF,
+            None,
+        )
+        .ok();
+
+        let sa = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: std::ptr::null_mut(),
+            bInheritHandle: true.into(),
+        };
+
+        let mut in_read = HANDLE::default();
+        let mut in_write = HANDLE::default();
+        if CreatePipe(&mut in_read, &mut in_write, Some(&sa), 0).is_err() {
+            if let Some(d) = h_desk {
+                let _ = CloseDesktop(d);
+            }
+            return Err((None, "CreatePipe stdin failed".to_string()));
+        }
+
+        let mut out_read = HANDLE::default();
+        let mut out_write = HANDLE::default();
+        if CreatePipe(&mut out_read, &mut out_write, Some(&sa), 0).is_err() {
+            let _ = CloseHandle(in_read);
+            let _ = CloseHandle(in_write);
+            if let Some(d) = h_desk {
+                let _ = CloseDesktop(d);
+            }
+            return Err((None, "CreatePipe stdout failed".to_string()));
+        }
+
+        let mut err_read = HANDLE::default();
+        let mut err_write = HANDLE::default();
+        if CreatePipe(&mut err_read, &mut err_write, Some(&sa), 0).is_err() {
+            let _ = CloseHandle(in_read);
+            let _ = CloseHandle(in_write);
+            let _ = CloseHandle(out_read);
+            let _ = CloseHandle(out_write);
+            if let Some(d) = h_desk {
+                let _ = CloseDesktop(d);
+            }
+            return Err((None, "CreatePipe stderr failed".to_string()));
+        }
+
+        let _ = SetHandleInformation(in_write, HANDLE_FLAG_INHERIT.0, Default::default());
+        let _ = SetHandleInformation(out_read, HANDLE_FLAG_INHERIT.0, Default::default());
+        let _ = SetHandleInformation(err_read, HANDLE_FLAG_INHERIT.0, Default::default());
+        let _ = CloseHandle(in_write);
+
+        let desktop_path = to_wide_null(r"WinSta0\CcPetHidden");
+        let si = STARTUPINFOW {
+            cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+            lpDesktop: if h_desk.is_some() {
+                PWSTR(desktop_path.as_ptr() as *mut u16)
+            } else {
+                PWSTR::null()
+            },
+            dwFlags: STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES,
+            wShowWindow: 0,
+            hStdInput: in_read,
+            hStdOutput: out_write,
+            hStdError: err_write,
+            ..Default::default()
+        };
+
+        let mut flags = CREATE_NO_WINDOW;
+        let env_ptr = match env_block.as_ref() {
+            Some(b) => {
+                flags |= CREATE_UNICODE_ENVIRONMENT;
+                Some(b.as_ptr() as *const std::ffi::c_void)
+            }
+            None => None,
+        };
+
+        let mut pi = PROCESS_INFORMATION::default();
+        let created = CreateProcessW(
+            PCWSTR::null(),
+            Some(PWSTR(cmd_wide.as_mut_ptr())),
+            None,
+            None,
+            true,
+            flags,
+            env_ptr,
+            cwd_wide
+                .as_ref()
+                .map(|w| PCWSTR(w.as_ptr()))
+                .unwrap_or(PCWSTR::null()),
+            &si,
+            &mut pi,
+        );
+
+        let _ = CloseHandle(in_read);
+        let _ = CloseHandle(out_write);
+        let _ = CloseHandle(err_write);
+
+        if let Err(err) = created {
+            let _ = CloseHandle(out_read);
+            let _ = CloseHandle(err_read);
+            if let Some(d) = h_desk {
+                let _ = CloseDesktop(d);
+            }
+            let code = err.code().0 as u32;
+            if code == 0x8007_0000 | ERROR_FILE_NOT_FOUND.0
+                || code == 0x8007_0000 | ERROR_PATH_NOT_FOUND.0
+            {
+                return Err((None, "ENOENT".to_string()));
+            }
+            return Err((None, err.to_string()));
+        }
+
+        let out_raw = out_read.0 as usize;
+        let err_raw = err_read.0 as usize;
+        let out_thread = std::thread::spawn(move || {
+            let mut file = std::fs::File::from_raw_handle(out_raw as *mut std::ffi::c_void);
+            let mut buf = Vec::new();
+            let _ = file.read_to_end(&mut buf);
+            buf
+        });
+        let err_thread = std::thread::spawn(move || {
+            let mut file = std::fs::File::from_raw_handle(err_raw as *mut std::ffi::c_void);
+            let mut buf = Vec::new();
+            let _ = file.read_to_end(&mut buf);
+            buf
+        });
+
+        let wait_ms = u32::try_from(timeout_ms).unwrap_or(u32::MAX - 1);
+        let wait_res = WaitForSingleObject(pi.hProcess, wait_ms);
+        let mut timed_out = false;
+        let mut exit_code: u32 = 1;
+
+        if wait_res == WAIT_TIMEOUT {
+            timed_out = true;
+            let mut tk = std::process::Command::new("taskkill");
+            tk.args(["/PID", &pi.dwProcessId.to_string(), "/T", "/F"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            std::os::windows::process::CommandExt::creation_flags(&mut tk, CREATE_NO_WINDOW.0);
+            let _ = tk.status();
+            let _ = TerminateProcess(pi.hProcess, 1);
+        } else {
+            let _ = GetExitCodeProcess(pi.hProcess, &mut exit_code);
+        }
+
+        let _ = CloseHandle(pi.hThread);
+        let _ = CloseHandle(pi.hProcess);
+
+        let stdout_bytes = out_thread.join().unwrap_or_default();
+        let stderr_bytes = err_thread.join().unwrap_or_default();
+
+        if let Some(d) = h_desk {
+            let _ = CloseDesktop(d);
+        }
+
+        if timed_out {
+            return Err((Some(-2), "Timeout".to_string()));
+        }
+
+        let stdout = String::from_utf8_lossy(&stdout_bytes).to_string();
+        let stderr = String::from_utf8_lossy(&stderr_bytes).to_string();
+        if exit_code == 0 {
+            Ok(stdout)
+        } else {
+            let code_i32 = exit_code as i32;
+            let msg = if !stderr.trim().is_empty() {
+                stderr.trim().to_string()
+            } else if !stdout.trim().is_empty() {
+                stdout.trim().to_string()
+            } else {
+                format!("Exit code {code_i32}")
+            };
+            Err((Some(code_i32), msg))
+        }
+    }
+}
+
 pub async fn run_hidden_command(
     cmd: &str,
     args: &[&str],
@@ -857,91 +1157,24 @@ pub async fn run_hidden_command(
     removed_envs: &[&str],
     cwd: Option<&Path>,
 ) -> Result<String, (Option<i32>, String)> {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut command = tokio::process::Command::new(cmd);
-    command.args(args);
-    command.creation_flags(CREATE_NO_WINDOW);
-    command.stdin(std::process::Stdio::null());
-    command.stdout(std::process::Stdio::piped());
-    command.stderr(std::process::Stdio::piped());
-    if let Some(dir) = cwd {
-        command.current_dir(dir);
-    }
-    for k in removed_envs {
-        command.env_remove(k);
-    }
-    if let Some(pairs) = envs {
-        for (k, v) in pairs {
-            command.env(k, v);
-        }
-    }
+    let cmd_owned = cmd.to_string();
+    let args_owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+    let envs_owned: Option<Vec<(String, String)>> = envs.map(|s| s.to_vec());
+    let rem_owned: Vec<String> = removed_envs.iter().map(|s| s.to_string()).collect();
+    let cwd_owned = cwd.map(|p| p.to_path_buf());
 
-    command.kill_on_drop(true);
-    let mut child = command.spawn().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            (None, "ENOENT".to_string())
-        } else {
-            (None, e.to_string())
-        }
-    })?;
-
-    let child_pid = child.id();
-    let mut stdout_pipe = child.stdout.take();
-    let mut stderr_pipe = child.stderr.take();
-
-    let wait_fut = async {
-        let out_fut = async {
-            let mut buf = Vec::new();
-            if let Some(ref mut pipe) = stdout_pipe {
-                let _ = tokio::io::AsyncReadExt::read_to_end(pipe, &mut buf).await;
-            }
-            buf
-        };
-        let err_fut = async {
-            let mut buf = Vec::new();
-            if let Some(ref mut pipe) = stderr_pipe {
-                let _ = tokio::io::AsyncReadExt::read_to_end(pipe, &mut buf).await;
-            }
-            buf
-        };
-        let (status_res, stdout_bytes, stderr_bytes) = tokio::join!(child.wait(), out_fut, err_fut);
-        status_res.map(|status| (status, stdout_bytes, stderr_bytes))
-    };
-
-    match tokio::time::timeout(Duration::from_millis(timeout_ms), wait_fut).await {
-        Ok(Ok((status, stdout_bytes, stderr_bytes))) => {
-            let stdout = String::from_utf8_lossy(&stdout_bytes).to_string();
-            let stderr = String::from_utf8_lossy(&stderr_bytes).to_string();
-            if status.success() {
-                Ok(stdout)
-            } else {
-                let code = status.code();
-                let msg = if !stderr.trim().is_empty() {
-                    stderr.trim().to_string()
-                } else if !stdout.trim().is_empty() {
-                    stdout.trim().to_string()
-                } else {
-                    format!("Exit code {}", code.unwrap_or(-1))
-                };
-                Err((code, msg))
-            }
-        }
-        Ok(Err(e)) => Err((None, e.to_string())),
-        Err(_) => {
-            if let Some(pid) = child_pid {
-                let mut tk = std::process::Command::new("taskkill");
-                tk.args(["/PID", &pid.to_string(), "/T", "/F"])
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null());
-                std::os::windows::process::CommandExt::creation_flags(&mut tk, CREATE_NO_WINDOW);
-                let _ = tk.status();
-            }
-            let _ = child.kill().await;
-            let _ = child.wait().await;
-            Err((Some(-2), "Timeout".to_string()))
-        }
-    }
+    tokio::task::spawn_blocking(move || {
+        run_hidden_command_blocking(
+            &cmd_owned,
+            &args_owned,
+            timeout_ms,
+            envs_owned.as_deref(),
+            &rem_owned,
+            cwd_owned.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| (None, e.to_string()))?
 }
 
 pub async fn sync_agy_quota_via_cli(live: &LiveState) -> Result<Value, String> {

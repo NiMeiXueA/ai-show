@@ -173,3 +173,27 @@ test('without keep flags a save still replaces everything', async () => {
   assert.equal(r.json.states, undefined);
   assert.equal(fs.existsSync(path.join(dir, 'state_working_0.png')), false);
 });
+
+test('per-action frames and transition clips can be saved without idle frames', async () => {
+  const dir = path.join(sb.userDataDir, 'custom-pet');
+  await be.post('/api/reset-default-pet', {});
+  const r = await be.post('/api/save-custom-pet', {
+    name: '只有动作',
+    fps: 7,
+    keepIdle: true,
+    keepStates: true,
+    states: {
+      walk_left: { frames: [dataUrl(), dataUrl()], fps: 10 },
+      'sleeping-to-idle': { frames: [dataUrl()], fps: 6 },
+      'to-done': { frames: [dataUrl()] },
+    },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.mode, 'custom');
+  assert.equal(r.json.name, '只有动作');
+  assert.deepEqual(r.json.framePaths, []);
+  assert.deepEqual(Object.keys(r.json.states).sort(), ['sleeping-to-idle', 'to-done', 'walk_left']);
+  assert.deepEqual(r.json.states['sleeping-to-idle'], { framePaths: [path.join(dir, 'state_sleeping-to-idle_0.png')], fps: 6 });
+  assert.equal(r.json.states.walk_left.framePaths.length, 2);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'state_walk_left_1.png')), PNG);
+});

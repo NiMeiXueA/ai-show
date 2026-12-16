@@ -228,6 +228,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
+ "windows",
 ]
 
 [[package]]

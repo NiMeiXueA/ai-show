@@ -182,8 +182,21 @@ struct ConvTrack {
 #[serde(rename_all = "camelCase")]
 pub struct DoneEvent {
     pub id: String,
+    pub app_id: String,
+    pub app_label: String,
+    pub entrypoint: String,
     pub title: String,
     pub duration_ms: i64,
+}
+
+fn default_app_label(app_id: &str) -> &str {
+    match app_id {
+        "agy" => "Antigravity",
+        "codex" => "Codex",
+        "claude" => "Claude",
+        "claude-desktop" => "Claude Desktop",
+        other => other,
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -425,6 +438,17 @@ impl PetRuntimeState {
                 .get("isWaitingAnswer")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
+            let app_label = c
+                .get("appLabel")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| default_app_label(app_id))
+                .to_string();
+            let entrypoint = c
+                .get("entrypoint")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let title = c
                 .get("title")
                 .and_then(|v| v.as_str())
@@ -450,6 +474,9 @@ impl PetRuntimeState {
                     };
                     newly_done = Some(DoneEvent {
                         id: format!("{key}:{}", self.done_seq),
+                        app_id: app_id.to_string(),
+                        app_label,
+                        entrypoint,
                         title,
                         duration_ms,
                     });
@@ -627,7 +654,7 @@ impl PetRuntimeState {
             None
         };
 
-        let done_event_val = if self.current_state == "done" {
+        let done_event_val = if self.active_done_event.is_some() && now < self.done_until {
             self.active_done_event
                 .as_ref()
                 .map(|ev| serde_json::to_value(ev).unwrap_or(Value::Null))
@@ -728,5 +755,44 @@ fn is_in_schedule(sched: &DndSchedule) -> bool {
         now >= start && now < end
     } else {
         now >= start || now < end
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn done_event_carries_ai_identity() {
+        let mut rt = PetRuntimeState::new();
+        let behavior = PetBehaviorConfig::default();
+
+        let thinking = vec![json!({
+            "id": "conv-1",
+            "appId": "codex",
+            "appLabel": "Codex",
+            "entrypoint": "cli",
+            "title": "修复登录",
+            "isThinking": true,
+            "isWaitingAnswer": false
+        })];
+        let _ = rt.evaluate_summary(&thinking, true, false, false, None, None, None, None, false, Value::Null, Value::Null, &behavior);
+
+        let finished = vec![json!({
+            "id": "conv-1",
+            "appId": "codex",
+            "appLabel": "Codex",
+            "entrypoint": "cli",
+            "title": "修复登录",
+            "isThinking": false,
+            "isWaitingAnswer": false
+        })];
+        let out = rt.evaluate_summary(&finished, true, false, false, None, None, None, None, false, Value::Null, Value::Null, &behavior);
+
+        assert_eq!(out.pet_state, "done");
+        assert_eq!(out.done_event.get("appId").and_then(|v| v.as_str()), Some("codex"));
+        assert_eq!(out.done_event.get("appLabel").and_then(|v| v.as_str()), Some("Codex"));
+        assert_eq!(out.done_event.get("entrypoint").and_then(|v| v.as_str()), Some("cli"));
+        assert_eq!(out.done_event.get("title").and_then(|v| v.as_str()), Some("修复登录"));
     }
 }

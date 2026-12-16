@@ -61,12 +61,87 @@ fn tie_child_to_parent(child: &Child) {
     }
 }
 
+fn apply_rounded_corners_to_pid(target_pid: u32) {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct WinRect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumWindows(
+            lp_enum_func: unsafe extern "system" fn(isize, isize) -> i32,
+            l_param: isize,
+        ) -> i32;
+        fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
+        fn GetWindowRect(hwnd: isize, lp_rect: *mut WinRect) -> i32;
+        fn SetWindowRgn(hwnd: isize, hrgn: isize, redraw: i32) -> i32;
+    }
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: isize,
+            dw_attribute: u32,
+            pv_attribute: *const c_void,
+            cb_attribute: u32,
+        ) -> i32;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
+    }
+
+    unsafe extern "system" fn enum_cb(hwnd: isize, lparam: isize) -> i32 {
+        let want_pid = lparam as u32;
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == want_pid {
+            let mut rc = WinRect::default();
+            if GetWindowRect(hwnd, &mut rc) != 0 {
+                let w = rc.right - rc.left;
+                let h = rc.bottom - rc.top;
+                if w >= 300 && h >= 200 {
+                    // DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2 (Windows 11 smooth anti-aliased corners)
+                    let pref: u32 = 2;
+                    let hr = DwmSetWindowAttribute(
+                        hwnd,
+                        33,
+                        &pref as *const u32 as *const c_void,
+                        std::mem::size_of::<u32>() as u32,
+                    );
+                    if hr != 0 {
+                        // Fallback for Windows 10: clip window corners with a rounded region
+                        let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, 16, 16);
+                        if rgn != 0 {
+                            SetWindowRgn(hwnd, rgn, 1);
+                        }
+                    }
+                }
+            }
+        }
+        1
+    }
+
+    unsafe {
+        EnumWindows(enum_cb, target_pid as isize);
+    }
+}
+
 struct AppHooks {
     headless: bool,
     autostart_file: Option<PathBuf>,
     repo_root: PathBuf,
     port: u16,
     panel_stdin: Mutex<Option<ChildStdin>>,
+    panel_pid: Mutex<Option<u32>>,
     panel_restarts: Mutex<Vec<Instant>>,
     wpf_pet: Mutex<Option<Child>>,
     is_quitting: Mutex<bool>,
@@ -89,6 +164,7 @@ impl AppHooks {
             repo_root,
             port,
             panel_stdin: Mutex::new(None),
+            panel_pid: Mutex::new(None),
             panel_restarts: Mutex::new(Vec::new()),
             wpf_pet: Mutex::new(None),
             is_quitting: Mutex::new(false),
@@ -146,6 +222,8 @@ impl AppHooks {
         };
         tie_child_to_parent(&child);
 
+        let panel_pid = child.id();
+        *self.panel_pid.lock().unwrap() = Some(panel_pid);
         let stdin = child.stdin.take();
         let stdout = child.stdout.take();
         *self.panel_stdin.lock().unwrap() = stdin;
@@ -164,6 +242,7 @@ impl AppHooks {
                     let ev = msg.get("event").and_then(|v| v.as_str()).unwrap_or("");
                     match ev {
                         "ready" => {
+                            apply_rounded_corners_to_pid(panel_pid);
                             if let Some(mons) = msg.get("monitors").and_then(|v| v.as_array()) {
                                 let parsed: Vec<Rect> = mons
                                     .iter()
@@ -228,6 +307,7 @@ impl AppHooks {
 
             let _ = child.wait();
             *hooks.panel_stdin.lock().unwrap() = None;
+            *hooks.panel_pid.lock().unwrap() = None;
             if let Some(state) = hooks.server_state.get() {
                 *state.panel_visible.lock().unwrap() = false;
             }
@@ -260,11 +340,21 @@ impl PlatformHooks for AppHooks {
         if self.headless {
             return;
         }
+        let is_show = cmd.get("cmd").and_then(|v| v.as_str()) == Some("show");
         let mut guard = self.panel_stdin.lock().unwrap();
         if let Some(ref mut stdin) = *guard {
             let line = format!("{}\n", serde_json::to_string(&cmd).unwrap_or_default());
             if stdin.write_all(line.as_bytes()).is_err() || stdin.flush().is_err() {
                 *guard = None;
+            }
+        }
+        drop(guard);
+        if is_show {
+            if let Some(pid) = *self.panel_pid.lock().unwrap() {
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(30));
+                    apply_rounded_corners_to_pid(pid);
+                });
             }
         }
     }

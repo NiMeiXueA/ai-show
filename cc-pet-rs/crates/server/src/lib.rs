@@ -1495,9 +1495,13 @@ async fn get_pet_moved(
     State(state): State<Arc<ServerState>>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Json<Value> {
+    let is_visible = *state.panel_visible.lock().unwrap();
+    let is_roam = q
+        .get("roam")
+        .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "True"));
     if let Some(r) = parse_rect_query(&q) {
         *state.last_pet_rect.lock().unwrap() = Some(r);
-        if *state.panel_visible.lock().unwrap() {
+        if is_visible && !is_roam {
             state.position_panel_near_pet(Some(r));
         }
     }
@@ -1512,7 +1516,7 @@ async fn get_pet_moved(
     if let Some(ah) = q.get("autoHidden") {
         state.pet_runtime.lock().unwrap().auto_hidden = matches!(ah.as_str(), "1" | "true" | "True");
     }
-    Json(json!({ "ok": true }))
+    Json(json!({ "ok": true, "panelVisible": is_visible }))
 }
 
 async fn handle_api_post(

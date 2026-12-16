@@ -722,28 +722,76 @@ async function handleApiRoute(pathname, body) {
       return fileToDataUrl(requested);
     }
     case '/api/save-custom-pet': {
+      // Same contract as the Rust backend: `frames` = idle loop, `states.<action>` = per-action frames
+      // (an empty list clears that action). `keepIdle` / `keepStates` carry over what is already on disk,
+      // so one action (or one transition clip) can be replaced without wiping the others.
       const dir = getCustomPetDir();
       fs.mkdirSync(dir, { recursive: true });
+      const keepIdle = Boolean(body?.keepIdle);
+      const keepStates = Boolean(body?.keepStates);
+      const current = keepIdle || keepStates ? loadPetConfig() : null;
+      const currentIsCustom = current?.mode === 'custom';
+      const decode = (item) => {
+        const m = String(item || '').match(/^data:image\/[\w.+-]+;base64,(.+)$/);
+        return m ? Buffer.from(m[1], 'base64') : null;
+      };
+      const safeName = (n) => String(n || '').replace(/[^A-Za-z0-9_-]/g, '');
+      // Invalid / unreadable frames are skipped but keep their index in the file name.
+      const decodeAll = (items) => (Array.isArray(items) ? items : [])
+        .map((item, idx) => ({ idx, buf: decode(item) }))
+        .filter((f) => f.buf);
+      const readAll = (paths) => (Array.isArray(paths) ? paths : [])
+        .map((p, idx) => { try { return { idx, buf: fs.readFileSync(p) }; } catch { return null; } })
+        .filter(Boolean);
+      const fpsOf = (v) => (Number(v) > 0 ? Number(v) : null);
+
+      // Everything is read into memory before any managed file is replaced.
+      let idle = decodeAll(body?.frames);
+      const keptIdle = keepIdle && idle.length === 0 && currentIsCustom;
+      if (keptIdle) idle = readAll(current.framePaths);
+      const named = body?.states && typeof body.states === 'object' ? body.states : {};
+      const states = new Map();
+      for (const [raw, val] of Object.entries(named)) {
+        const n = safeName(raw);
+        const frames = decodeAll(val?.frames);
+        if (n && frames.length) states.set(n, { frames, fps: fpsOf(val?.fps) });
+      }
+      if (keepStates && currentIsCustom && current.states && typeof current.states === 'object') {
+        for (const [raw, val] of Object.entries(current.states)) {
+          const n = safeName(raw);
+          if (!n || Object.prototype.hasOwnProperty.call(named, raw) || states.has(n)) continue;
+          const frames = readAll(val?.framePaths);
+          if (frames.length) states.set(n, { frames, fps: fpsOf(val?.fps) });
+        }
+      }
+
       for (const f of fs.readdirSync(dir)) {
-        if (f.endsWith('.png')) {
+        if (/^frame_\d+\.png$/.test(f) || /^state_.+\.png$/.test(f)) {
           try { fs.unlinkSync(path.join(dir, f)); } catch {}
         }
       }
-      const frames = Array.isArray(body?.frames) ? body.frames : [];
-      const framePaths = [];
-      frames.forEach((dataUrl, idx) => {
-        const m = String(dataUrl).match(/^data:image\/[\w.+-]+;base64,(.+)$/);
-        if (!m) return;
+      const framePaths = idle.map(({ idx, buf }) => {
         const outPath = path.join(dir, `frame_${idx}.png`);
-        fs.writeFileSync(outPath, Buffer.from(m[1], 'base64'));
-        framePaths.push(outPath);
+        fs.writeFileSync(outPath, buf);
+        return outPath;
       });
+      const statesOut = {};
+      for (const [n, st] of states) {
+        const paths = st.frames.map(({ idx, buf }) => {
+          const outPath = path.join(dir, `state_${n}_${idx}.png`);
+          fs.writeFileSync(outPath, buf);
+          return outPath;
+        });
+        statesOut[n] = st.fps ? { framePaths: paths, fps: st.fps } : { framePaths: paths };
+      }
+      const hasAny = framePaths.length > 0 || states.size > 0;
       const cfg = {
-        mode: framePaths.length ? 'custom' : 'default',
-        name: body?.name || '自定义宠物',
+        mode: hasAny ? 'custom' : 'default',
+        name: body?.name || (keptIdle && current.name) || '自定义宠物',
         framePaths,
-        fps: Number(body?.fps || 7),
+        fps: (keptIdle && fpsOf(current.fps)) || fpsOf(body?.fps) || 7,
       };
+      if (states.size) cfg.states = statesOut;
       savePetConfig(cfg);
       petConfigVersion += 1;
       ensureWpfPetRunning();
@@ -970,13 +1018,14 @@ async function handleBridgeRequest(req, res) {
         const y = Number(u.searchParams.get('y'));
         const w = Number(u.searchParams.get('w'));
         const h = Number(u.searchParams.get('h'));
+        const isRoam = u.searchParams.get('roam') === 'true' || u.searchParams.get('roam') === '1';
         if ([x, y, w, h].every(Number.isFinite) && w > 0 && h > 0) {
           lastPetRect = { x, y, width: w, height: h };
-          if (panelVisible) {
+          if (panelVisible && !isRoam) {
             positionPanelNearPet(lastPetRect);
           }
         }
-        sendJson(res, 200, { ok: true });
+        sendJson(res, 200, { ok: true, panelVisible });
         return;
       }
       res.writeHead(404);

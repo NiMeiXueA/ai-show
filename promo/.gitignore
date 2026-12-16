@@ -1,0 +1,5 @@
+out/
+.chrome-profile/
+encoder/target/
+assets/pet/
+assets/music.wav
