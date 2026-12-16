@@ -2500,6 +2500,7 @@ function Hide-NoticeBubble {
   if ($null -ne $script:noticeFadeTimer) { $script:noticeFadeTimer.Stop(); $script:noticeFadeTimer = $null }
   $noticeBubble.Visibility = [System.Windows.Visibility]::Collapsed
   $noticeBubble.Opacity = 1.0
+  $script:waitBubbleShown = $false
 }
 
 $script:noticeAction = $null
@@ -2574,6 +2575,8 @@ function Show-NoticeBubble(
   $noticeBubble.Opacity = 1.0
   $noticeBubble.Visibility = [System.Windows.Visibility]::Visible
 
+  # seconds <= 0: stay up until the caller hides it or the user clicks it away.
+  if ($seconds -le 0) { return }
   $t = New-Object System.Windows.Threading.DispatcherTimer
   $t.Interval = [TimeSpan]::FromSeconds($seconds)
   $t.Add_Tick({
@@ -2611,6 +2614,55 @@ $noticeBubble.Add_MouseRightButtonUp({
   $script:noticeAction = $null
   Hide-NoticeBubble
 })
+
+# ---- Bubble while an agent waits for the person's answer ----
+# Shown once per waiting episode (conversation + start of its waiting phase) and kept up until the
+# wait ends; a click jumps to the conversation, a right-click dismisses it for this episode. Quiet
+# times (do-not-disturb, pet hidden, fullscreen app) only postpone it: if the agent is still waiting
+# afterwards, the bubble appears then.
+$script:waitBubbleKey = ""
+$script:waitBubbleShown = $false
+$script:waitBubbleApp = ""
+$script:waitBubbleEntry = ""
+function Update-WaitingBubble($conv) {
+  $waiting = ($null -ne $conv) -and [bool]$conv.isWaitingAnswer
+  if (-not $waiting) {
+    if ($script:waitBubbleShown) { Hide-NoticeBubble }
+    $script:waitBubbleKey = ""
+    return
+  }
+  $appId = [string]$conv.appId
+  $key = "$appId|$([string]$conv.id)|$([string]$conv.phaseSince)"
+  if ($key -eq $script:waitBubbleKey) { return }
+  if ($script:dndActive -or $script:isPetHidden -or $script:quietFullscreen) { return }
+  $script:waitBubbleKey = $key
+
+  $label = if ($conv.appLabel -and ([string]$conv.appLabel).Trim()) {
+    ([string]$conv.appLabel).Trim()
+  } else {
+    switch ($appId) {
+      "agy"            { "Antigravity" }
+      "codex"          { "Codex" }
+      "claude"         { "Claude" }
+      "claude-desktop" { "Claude Desktop" }
+      default          { if ($appId) { $appId } else { "AI" } }
+    }
+  }
+  $text = if ($conv.questionText -and ([string]$conv.questionText).Trim()) { [string]$conv.questionText } else { [string]$conv.title }
+  $text = ($text -replace '\s+', ' ').Trim()
+  if ([string]::IsNullOrEmpty($text) -or $text -eq "任务") { $text = "需要你确认一下" }
+  if ($text.Length -gt 44) { $text = $text.Substring(0, 43) + "…" }
+
+  $script:waitBubbleApp = $appId
+  $script:waitBubbleEntry = [string]$conv.entrypoint
+  $jump = {
+    Focus-TargetApp $script:waitBubbleApp $script:waitBubbleEntry
+    Invoke-BridgeSimple "pet-event?kind=waitingJump"
+  }
+  Show-NoticeBubble -text $text -onClick $jump -seconds 0 -Harness $appId -Badge $label -Status "等你确认"
+  $noticeStatusText.Foreground = $brushConverter.ConvertFromString("#FBBF24")
+  $script:waitBubbleShown = $true
+}
 
 $cleanupBubble.Add_MouseLeftButtonDown({
   param($s, $e)
@@ -2813,6 +2865,7 @@ function Apply-PetSummary([string]$json, [switch]$Force) {
       $script:conv1Entry = [string]$c1.entrypoint
       $isWait = [bool]$c1.isWaitingAnswer
       $script:isConvWaiting = $isWait
+      Update-WaitingBubble $c1
       Apply-ConvCardTheme $script:conv1AppId
 
       $c1St = Get-HarnessStyle $script:conv1AppId
@@ -2879,6 +2932,7 @@ function Apply-PetSummary([string]$json, [switch]$Force) {
       $script:conv1AppId = ""
       $script:conv2AppId = ""
       $script:isConvWaiting = $false
+      Update-WaitingBubble $null
       Apply-ConvCardTheme $quotaHarness
       $convDot.Fill = $inactiveDotBrush
       $convAskBadge.Visibility = [System.Windows.Visibility]::Collapsed
