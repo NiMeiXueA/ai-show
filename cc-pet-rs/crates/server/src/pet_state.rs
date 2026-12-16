@@ -728,13 +728,13 @@ pub struct PetSummaryExtras {
     pub cleanup_hint: Value,
 }
 
+/// `qns` is SHQueryUserNotificationState. Only D3D fullscreen (3) and presentation mode (4)
+/// count: QUNS_BUSY (2) is reported on some machines for hours with nothing fullscreen, which
+/// held every bubble back. The pet does the same, plus its own geometry check (cc-pet.ps1).
 fn is_qns_fullscreen(qns: Option<&str>) -> bool {
     let Some(s) = qns else { return false };
     let lower = s.trim().to_ascii_lowercase();
-    matches!(
-        lower.as_str(),
-        "2" | "3" | "4" | "busy" | "d3d" | "fullscreen" | "presentation"
-    )
+    matches!(lower.as_str(), "3" | "4" | "d3d" | "fullscreen" | "presentation")
 }
 
 fn is_qns_focus_assist(qns: Option<&str>) -> bool {
@@ -794,5 +794,22 @@ mod tests {
         assert_eq!(out.done_event.get("appLabel").and_then(|v| v.as_str()), Some("Codex"));
         assert_eq!(out.done_event.get("entrypoint").and_then(|v| v.as_str()), Some("cli"));
         assert_eq!(out.done_event.get("title").and_then(|v| v.as_str()), Some("修复登录"));
+    }
+
+    #[test]
+    fn busy_notification_state_is_not_fullscreen_dnd() {
+        let mut rt = PetRuntimeState::new();
+        let behavior = PetBehaviorConfig::default();
+        let now = 1_800_000_000_000;
+
+        for busy in ["2", "busy"] {
+            let (active, _, reason) = rt.evaluate_dnd(now, Some(busy), false, &behavior);
+            assert!(!active, "qns={busy} must not turn on do-not-disturb (reason {reason:?})");
+        }
+        for full in ["3", "4"] {
+            let (active, _, reason) = rt.evaluate_dnd(now, Some(full), false, &behavior);
+            assert!(active, "qns={full} is fullscreen");
+            assert_eq!(reason.as_deref(), Some("fullscreen"));
+        }
     }
 }
