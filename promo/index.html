@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CC Pet — 宣传片</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <div id="bg">
+    <div class="blob" id="b1"></div><div class="blob" id="b2"></div><div class="blob" id="b3"></div><div class="blob" id="b4"></div>
+    <div id="grid"></div>
+  </div>
+  <canvas id="fx" width="1920" height="1080"></canvas>
+
+  <!-- S1 cold open -->
+  <section id="s1">
+    <div class="abs mono" id="s1cmd"><span class="prompt">❯</span> claude <span class="q" id="s1type"></span><span class="caret" id="s1caret"></span></div>
+    <div class="abs mono" id="s1lines">
+      <div>● Read(src/payment/service.ts)</div>
+      <div>● Grep("charge(")  ·  14 处匹配</div>
+      <div>● Update(src/payment/gateway.ts)  +42 −17</div>
+      <div>● Bash(npm test)</div>
+    </div>
+    <h2 class="s1t title" id="s1a">AI 正在替你写代码。</h2>
+    <h2 class="s1t title sc" id="s1b">而你，只能盯着终端干等。</h2>
+    <div class="abs" id="s1dot"></div>
+  </section>
+
+  <!-- S2 hero -->
+  <section id="s2">
+    <div class="abs" id="halo"></div>
+    <div class="abs" id="pool"></div>
+    <div class="abs" id="ring"></div>
+    <div class="abs" id="ring2"></div>
+    <div class="abs eyebrow" id="s2eyebrow">Introducing</div>
+    <div class="wordmark grad-text" id="s2mark">CC Pet</div>
+    <div class="abs" id="s2sub">住在桌面上的 AI 编程伙伴</div>
+    <div class="abs" id="s2plat">FOR CLAUDE CODE · CODEX · ANTIGRAVITY</div>
+  </section>
+
+  <!-- S3 live status -->
+  <section id="s3">
+    <div class="abs" id="s3head">
+      <div class="eyebrow" id="s3eb">实时状态感知<span class="dotsep"></span>Live Status</div>
+      <div class="title grad-text" id="s3title">Agent 在忙什么，它都演给你看。</div>
+    </div>
+    <div class="abs glass" id="term">
+      <div class="tbar">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="ttl mono">claude  ·  ~/projects/shop-api</span>
+        <span id="termState"><b></b><span id="termStateTxt">运行中</span></span>
+      </div>
+      <div class="tbody"><div id="termLines" class="mono"></div></div>
+    </div>
+    <div class="abs" id="pulses"></div>
+    <div class="abs" id="statePill"></div>
+    <div class="abs" id="stepper"><div id="stepLine"></div><div id="stepFill"></div></div>
+  </section>
+
+  <!-- S4 35 actions -->
+  <section id="s4">
+    <div id="wallWrap"><div id="wall"></div></div>
+    <div id="wallScrim"></div>
+    <div class="abs" id="refCard"><img src="../pet-packs/korean-bbq-helper/reference.png" alt=""></div>
+    <div class="abs" id="refLabel">一 张 参 考 图</div>
+    <div class="abs num grad-text" id="s4num">35</div>
+    <div class="abs title" id="s4title">套动作，一张图生成</div>
+    <div class="abs" id="s4sub">待机 · 干活 · 等你 · 庆祝 · 睡觉 · 走路 · 跳跃 · 被拖拽 · 趴窗口 · 吃东西 ……</div>
+    <div class="abs" id="s4tag"><span class="tagchip">desktop-pet-maker</span></div>
+  </section>
+
+  <!-- S5 usage -->
+  <section id="s5">
+    <div id="panelWrap">
+      <div id="panel">
+        <div class="p-top">
+          <div class="p-title"><span class="p-mark"><i style="height:10px"></i><i style="height:20px"></i><i style="height:14px"></i></span>用量统计</div>
+          <div class="p-pill"><b id="pReq">0</b> 次 · <b id="pTok">0</b></div>
+          <div class="p-pill">平均首字 <b id="pTtft">—</b></div>
+          <div class="p-icons">
+            <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(226,231,246,.7)" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
+            <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(226,231,246,.7)" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span>
+            <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(226,231,246,.7)" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          </div>
+        </div>
+        <div class="p-filter">
+          <span class="p-dd">今日 <span style="opacity:.5;font-size:11px">▼</span></span><span class="p-vl"></span>
+          <span class="p-chip on">全部</span><span class="p-chip">Claude Code</span><span class="p-chip">Codex</span><span class="p-chip">Antigravity</span>
+        </div>
+        <div class="p-tabs">
+          <span class="p-tab on">日志<span class="cp" id="pTabLogs">0</span></span>
+          <span class="p-tab">供应商<span class="cp">3</span></span>
+          <span class="p-tab">清理<span class="cp">46.2G</span></span>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><div class="kl">请求</div><div class="kv" id="k1">0</div><div class="kd">↑ 18%</div></div>
+          <div class="kpi"><div class="kl">Token</div><div class="kv" id="k2">0<small>M</small></div><div class="kd">↑ 9%</div></div>
+          <div class="kpi"><div class="kl">缓存命中</div><div class="kv" id="k3">0<small>%</small></div><div class="kd">↑ 4%</div></div>
+          <div class="kpi" id="kTtft"><div class="kl">平均首字</div><div class="kv" id="k4">0<small>s</small></div><div class="kd" style="color:var(--alt)">↓ 0.3s</div></div>
+        </div>
+        <div class="chart">
+          <div class="ct">请求趋势 · 按小时</div>
+          <div class="cl"><span><i style="background:#9db3ff"></i>Claude Code</span><span><i style="background:#6fd3e0"></i>Codex</span><span><i style="background:#b895ff"></i>Antigravity</span></div>
+          <div class="bars" id="bars"></div>
+          <div class="axis"><span>00</span><span>04</span><span>08</span><span>12</span><span>16</span><span>20</span><span>23</span></div>
+        </div>
+        <div class="mtable" id="mtable">
+          <div class="mrow h"><div>模型</div><div class="r" style="font-family:'SC';font-weight:500">请求</div><div style="padding-left:26px">Token</div><div class="r" style="font-family:'SC';font-weight:500">首字</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="abs" id="s5text">
+      <div class="eyebrow">用量统计<span class="dotsep"></span>Usage</div>
+      <div class="title grad-text" id="s5title">每一个 Token，<br>都有迹可循。</div>
+      <div class="body-text" id="s5body">请求、Token、缓存命中与首字延迟，<br>按模型、按应用、按时段，一目了然。</div>
+      <div id="s5apps">
+        <span class="app"><i style="background:#9db3ff;box-shadow:0 0 10px #9db3ff"></i>Claude Code</span>
+        <span class="app"><i style="background:#6fd3e0;box-shadow:0 0 10px #6fd3e0"></i>Codex</span>
+        <span class="app"><i style="background:#b895ff;box-shadow:0 0 10px #b895ff"></i>Antigravity</span>
+      </div>
+    </div>
+    <div class="abs glass" id="callout">
+      <div class="ck">TTFT · 首字延迟</div>
+      <div class="cv num">1.15<small>s</small></div>
+      <div class="cd">每一条请求实时测量，变慢第一时间知道</div>
+      <svg width="220" height="90" viewBox="0 0 220 90" id="spark"><defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#6fd3e0" stop-opacity=".45"/><stop offset="1" stop-color="#6fd3e0" stop-opacity="0"/></linearGradient></defs><path id="sparkArea" fill="url(#sg)"/><path id="sparkLine" fill="none" stroke="#6fd3e0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+  </section>
+
+  <!-- S6 quota -->
+  <section id="s6">
+    <div class="abs" id="s6head">
+      <div class="eyebrow">订阅额度<span class="dotsep"></span>Quota</div>
+      <div class="title grad-text" id="s6title">额度见底之前，它先提醒你。</div>
+    </div>
+    <div id="gauges"></div>
+    <div class="abs" id="s6chips">
+      <div class="fchip glass"><div class="ic" style="background:rgba(247,189,82,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f7bd52" stroke-width="2.2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><div><div class="ft">额度预热</div><div class="fs">提前开启下一个 5 小时窗口</div></div></div>
+      <div class="fchip glass"><div class="ic" style="background:rgba(74,227,162,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4ae3a2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div><div><div class="ft">登录状态自检</div><div class="fs">过期之前就告诉你</div></div></div>
+      <div class="fchip glass"><div class="ic" style="background:rgba(157,179,255,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9db3ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></div><div><div class="ft">供应商一键切换</div><div class="fs">与 CC Switch 无缝协作</div></div></div>
+    </div>
+  </section>
+
+  <!-- S7 cleanup -->
+  <section id="s7">
+    <div class="abs" id="s7text">
+      <div class="eyebrow" style="color:#6fe3b4">磁盘清理<span class="dotsep"></span>Cleanup</div>
+      <div class="title" id="s7lead">顺手，再帮你清出</div>
+      <div class="num" id="s7big"><span id="s7n">0.0</span><small>GB</small></div>
+      <div class="body-text" id="s7body">开发缓存、构建产物、浏览器缓存、重复文件，<br>规则扫描，每一项都看得清清楚楚。</div>
+      <div id="s7safe"><span class="safe">✓ 绝不自动删除</span><span class="safe">✓ 缓存才会永久删除</span><span class="safe">✓ 个人文件只进回收站</span></div>
+    </div>
+    <div class="abs glass" id="cleanCard">
+      <div class="cc-h"><span>扫描完成 · 5 个类别 · <b>38,214</b> 个文件</span><span style="color:var(--ink-3);font-weight:500">用时 <b style="color:var(--ink)">3.8s</b></span></div>
+      <div id="crows"></div>
+    </div>
+  </section>
+
+  <!-- S8 montage -->
+  <section id="s8">
+    <div class="abs" id="s8idx">01 / 08</div>
+    <div id="s8words"></div>
+    <div class="abs" id="s8sw"></div>
+    <div class="abs" id="s8prog"></div>
+  </section>
+
+  <!-- S9 finale -->
+  <section id="s9">
+    <div class="abs" id="rays"></div>
+    <div class="abs" id="halo9" style="left:960px;top:420px;width:1200px;height:1200px;margin:-600px 0 0 -600px;border-radius:50%;background:radial-gradient(circle, rgba(255,196,160,.32) 0%, rgba(184,149,255,.16) 30%, transparent 66%)"></div>
+    <div class="wordmark grad-text" id="s9mark">CC Pet</div>
+    <div class="abs" id="s9tag">让 AI 编程，多一点温度。</div>
+    <div class="abs" id="s9plat">CLAUDE CODE · CODEX · ANTIGRAVITY　|　WINDOWS</div>
+  </section>
+
+  <!-- shared pets live above the scenes -->
+  <div id="pets"></div>
+  <canvas id="confetti" width="1920" height="1080"></canvas>
+  <div id="flash"></div>
+  <div class="bar" id="barTop"></div><div class="bar" id="barBot"></div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+  <div id="fade"></div>
+</div>
+<script src="assets/pet/manifest.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
