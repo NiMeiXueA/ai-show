@@ -52,6 +52,47 @@ impl Default for DndBehaviorConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SoundConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_sound_pack")]
+    pub pack: String,
+    #[serde(default = "default_sound_volume")]
+    pub volume: u8,
+    #[serde(default = "default_true")]
+    pub on_waiting: bool,
+    #[serde(default = "default_true")]
+    pub on_done: bool,
+    #[serde(default = "default_true")]
+    pub on_pet: bool,
+    #[serde(default = "default_true")]
+    pub on_error: bool,
+}
+
+fn default_sound_pack() -> String {
+    "retro".to_string()
+}
+
+fn default_sound_volume() -> u8 {
+    70
+}
+
+impl Default for SoundConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            pack: default_sound_pack(),
+            volume: default_sound_volume(),
+            on_waiting: true,
+            on_done: true,
+            on_pet: true,
+            on_error: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PetBehaviorConfig {
     #[serde(default = "default_true")]
     pub snap_edges: bool,
@@ -67,6 +108,8 @@ pub struct PetBehaviorConfig {
     pub sleep_after_min: u64,
     #[serde(default)]
     pub dnd: DndBehaviorConfig,
+    #[serde(default)]
+    pub sound: SoundConfig,
 }
 
 fn default_true() -> bool {
@@ -86,6 +129,7 @@ impl Default for PetBehaviorConfig {
             click_through: false,
             sleep_after_min: 10,
             dnd: DndBehaviorConfig::default(),
+            sound: SoundConfig::default(),
         }
     }
 }
@@ -186,6 +230,8 @@ pub struct DoneEvent {
     pub app_label: String,
     pub entrypoint: String,
     pub title: String,
+    /// One-line digest of the AI's last reply in this turn ("" when unknown).
+    pub summary: String,
     pub duration_ms: i64,
 }
 
@@ -454,6 +500,12 @@ impl PetRuntimeState {
                 .and_then(|v| v.as_str())
                 .unwrap_or("任务")
                 .to_string();
+            let summary = c
+                .get("lastReply")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
 
             let entry = self.conv_tracks.entry(key.clone()).or_insert(ConvTrack {
                 is_thinking: false,
@@ -478,6 +530,7 @@ impl PetRuntimeState {
                         app_label,
                         entrypoint,
                         title,
+                        summary,
                         duration_ms,
                     });
                     done_conv_key = Some(key);
@@ -784,6 +837,7 @@ mod tests {
             "appLabel": "Codex",
             "entrypoint": "cli",
             "title": "修复登录",
+            "lastReply": "登录失败的原因是 token 过期，已加自动刷新。",
             "isThinking": false,
             "isWaitingAnswer": false
         })];
@@ -794,6 +848,10 @@ mod tests {
         assert_eq!(out.done_event.get("appLabel").and_then(|v| v.as_str()), Some("Codex"));
         assert_eq!(out.done_event.get("entrypoint").and_then(|v| v.as_str()), Some("cli"));
         assert_eq!(out.done_event.get("title").and_then(|v| v.as_str()), Some("修复登录"));
+        assert_eq!(
+            out.done_event.get("summary").and_then(|v| v.as_str()),
+            Some("登录失败的原因是 token 过期，已加自动刷新。")
+        );
     }
 
     #[test]

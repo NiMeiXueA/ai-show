@@ -8,6 +8,7 @@ cc-pet-core.workspace = true
 cc-pet-sources.workspace = true
 cc-pet-live.workspace = true
 cc-pet-cleaner.workspace = true
+cc-pet-extensions.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

@@ -272,6 +272,134 @@
     .dd-item:hover { background: var(--surface-3); color: var(--text); }
     .dd-item.active { color: var(--accent); font-weight: 600; }
 
+    /* Custom calendar range popover */
+    .cal-pop {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      width: 266px;
+      background: var(--opaque-hi);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--line-2);
+      border-radius: var(--r-md);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6), var(--hi);
+      padding: 10px;
+      z-index: 210;
+      user-select: none;
+    }
+    .cal-pop.open { display: block; }
+    .cal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .cal-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .cal-nav {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text-2);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .cal-nav:hover { background: var(--surface-3); color: var(--text); border-color: var(--line-3); }
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+      margin-bottom: 4px;
+      text-align: center;
+      font-size: 10px;
+      color: var(--text-4);
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+    }
+    .cal-day {
+      height: 28px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-2);
+      font-size: 11px;
+      font-family: var(--num);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.1s, color 0.1s, border-color 0.1s;
+    }
+    .cal-day:hover { background: var(--surface-3); color: var(--text); }
+    .cal-day.other { color: var(--text-4); opacity: 0.55; }
+    .cal-day.today { border-color: var(--accent-line); }
+    .cal-day.in-range {
+      background: var(--accent-soft);
+      color: var(--text);
+      border-radius: 3px;
+    }
+    .cal-day.range-start,
+    .cal-day.range-end {
+      background: var(--accent-2);
+      color: #0d1222;
+      font-weight: 700;
+      border-radius: 5px;
+    }
+    .cal-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+    .cal-summary {
+      font-size: 11px;
+      color: var(--text-3);
+      font-family: var(--num);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cal-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .cal-btn {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 5px;
+      border: 1px solid var(--line-2);
+      background: var(--surface);
+      color: var(--text-2);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .cal-btn:hover { background: var(--surface-3); color: var(--text); }
+    .cal-btn.primary {
+      background: var(--accent-soft);
+      border-color: var(--accent-line);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .cal-btn.primary:hover { background: rgba(var(--accent-rgb), 0.25); }
+
     /* Model picker (input + suggestion menu) */
     .model-picker { position: relative; }
     .model-picker .form-input { width: 100%; padding-right: 26px; box-sizing: border-box; }
@@ -480,7 +608,11 @@
       background-clip: padding-box;
       border-radius: 999px;
     }
-    .main-body::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.16); }
+    .main-body::-webkit-scrollbar-thumb:hover,
+    .switch-options::-webkit-scrollbar-thumb:hover,
+    .modal-body::-webkit-scrollbar-thumb:hover,
+    .cleanup-list::-webkit-scrollbar-thumb:hover,
+    .cleanup-items::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.16); }
 
     /* KPI strip (top of 请求日志) */
     .kpi-grid {
@@ -1425,6 +1557,65 @@
     .cleanup-item-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; }
     .cleanup-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 12px; margin-top: auto; }
     .cleanup-input-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; }
+    /* Extensions (skills / MCP) */
+    .ext-list { display: flex; flex-direction: column; gap: 6px; }
+    .ext-card { background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+    .ext-card:hover { border-color: var(--line-3); background: var(--surface-2); }
+    .ext-card.has-problem { border-left: 3px solid var(--warn); padding-left: 10px; }
+    .ext-card.expanded { background: var(--surface-2); }
+    .ext-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .ext-card-name { font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ext-card-caret { margin-left: auto; font-size: 10.5px; color: var(--text-4); flex-shrink: 0; }
+    .ext-card:hover .ext-card-caret { color: var(--text-3); }
+    .ext-hide-btn { background: transparent; border: 1px solid transparent; color: var(--text-4); font-size: 11px; line-height: 1; padding: 2px 5px; border-radius: 5px; cursor: pointer; flex-shrink: 0; opacity: 0.45; transition: opacity 0.12s, color 0.12s, background 0.12s, border-color 0.12s; }
+    .ext-card:hover .ext-hide-btn { opacity: 0.85; }
+    .ext-hide-btn:hover { opacity: 1 !important; color: var(--err, #f87171); background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.3); }
+    .ext-restore-btn { background: var(--surface-3); border: 1px solid var(--line-2); color: var(--text-2); font-size: 10.5px; line-height: 1.2; padding: 2px 8px; border-radius: 5px; cursor: pointer; flex-shrink: 0; font-family: inherit; }
+    .ext-restore-btn:hover { color: var(--text); border-color: var(--accent-line); background: var(--accent-soft); }
+    .ext-card.ext-hidden-card { opacity: 0.62; border-style: dashed; }
+    .ext-card.ext-hidden-card:hover { opacity: 0.9; }
+    .ext-hidden-btn { font-size: 11px; padding: 2px 8px; }
+    .ext-summary { margin-top: 4px; font-size: 11.5px; line-height: 1.5; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+    .ext-summary.full { display: block; -webkit-line-clamp: unset; }
+    .ext-summary.ext-mono { font-size: 11px; color: var(--text-3); }
+    .ext-summary.empty-summary { color: var(--text-4); font-style: italic; }
+    .ext-problem { margin-top: 4px; font-size: 11px; color: var(--warn); }
+    .ext-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+    .ext-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--text-4); background: transparent; cursor: pointer; font-family: inherit; transition: border-color 0.12s, background 0.12s, opacity 0.12s; }
+    .ext-chip:hover { border-color: var(--line-3); background: var(--surface-3); color: var(--text-2); }
+    .ext-chip.busy { opacity: 0.55; pointer-events: none; }
+    .ext-chip-sym { font-size: 10px; }
+    .ext-chip-arrow { font-size: 9px; opacity: 0.65; margin-left: 1px; }
+    .ext-chip.on { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+    .ext-chip.on:hover { filter: brightness(1.08); }
+    .ext-chip.drift { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+    .ext-chip.drift:hover { filter: brightness(1.08); }
+    .ext-chip.muted { color: var(--text-3); }
+    .ext-chip.ro { color: var(--text-2); background: var(--surface-3); border-color: transparent; }
+    .ext-chip.ro.inactive { opacity: 0.45; }
+    .ext-row-err { margin-top: 6px; font-size: 11px; color: var(--err, #f87171); background: rgba(248, 113, 113, 0.1); border-radius: 6px; padding: 4px 8px; }
+    .ext-menu { position: fixed; z-index: 9999; min-width: 210px; max-width: 280px; background: var(--opaque-hi, #2a3152); backdrop-filter: blur(14px); border: 1px solid var(--line-3); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+    .ext-menu-head { padding: 5px 8px 4px; font-size: 10.5px; color: var(--text-3); border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+    .ext-menu-note { padding: 6px 8px; font-size: 11px; line-height: 1.45; color: var(--text-3); }
+    .ext-menu-sep { height: 1px; background: var(--line); margin: 3px 4px; }
+    .ext-menu-item { display: flex; align-items: flex-start; gap: 7px; width: 100%; text-align: left; background: transparent; border: none; border-radius: 6px; padding: 6px 8px; color: var(--text); font-size: 11.5px; font-family: inherit; cursor: pointer; }
+    .ext-menu-item:hover:not(:disabled) { background: var(--surface-3, #27272a); }
+    .ext-menu-item:disabled { opacity: 0.65; cursor: default; }
+    .ext-menu-item.danger { color: var(--err, #f87171); }
+    .ext-menu-item-sym { width: 14px; text-align: center; flex-shrink: 0; font-size: 11px; line-height: 1.4; }
+    .ext-menu-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .ext-menu-item-hint { font-size: 10px; color: var(--text-4); }
+    .ext-menu-item-check { margin-left: auto; font-size: 10.5px; color: var(--ok); flex-shrink: 0; }
+    .ext-badge { font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); color: var(--text-3); white-space: nowrap; flex-shrink: 0; }
+    .ext-badge.library { background: var(--accent-soft); color: var(--accent); }
+    .ext-badge.unmanaged { background: var(--surface-3); color: var(--text-2); }
+    .ext-badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .ext-badge.kind { font-family: ui-monospace, monospace; }
+    .ext-detail { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 11px; color: var(--text-2); display: flex; flex-direction: column; gap: 4px; cursor: auto; }
+    .ext-detail-line { display: flex; gap: 8px; align-items: baseline; }
+    .ext-detail-label { flex: 0 0 80px; color: var(--text-3); }
+    .ext-mono { font-family: ui-monospace, monospace; word-break: break-all; }
+    .ext-section { padding: 8px 2px 0; font-size: 11px; font-weight: 600; color: var(--text-3); }
     .cleanup-input { flex: 1; min-width: 180px; background: var(--bg-1); border: 1px solid var(--line-2); border-radius: 6px; color: #e5e7eb; padding: 5px 8px; font-size: 12px; }
     .tag-pill { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--line-2); color: #cbd5e1; }
     .tag-pill.rec { background: rgba(245,158,11,0.2); color: #fbbf24; border: 1px solid #78350f; }
@@ -1551,6 +1742,25 @@
           <button type="button" class="dd-item" data-range="7d">7天</button>
           <button type="button" class="dd-item" data-range="30d">30天</button>
           <button type="button" class="dd-item" data-range="all">全部</button>
+          <button type="button" class="dd-item" data-range="custom">更多</button>
+        </div>
+        <div class="cal-pop" id="rangeCalendar" aria-hidden="true">
+          <div class="cal-head">
+            <button type="button" class="cal-nav" id="calPrevBtn" title="上个月">‹</button>
+            <span class="cal-title" id="calTitle"></span>
+            <button type="button" class="cal-nav" id="calNextBtn" title="下个月">›</button>
+          </div>
+          <div class="cal-weekdays">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div class="cal-grid" id="calGrid"></div>
+          <div class="cal-foot">
+            <span class="cal-summary" id="calSummary">点选日期</span>
+            <div class="cal-actions">
+              <button type="button" class="cal-btn" id="calTodayBtn">今天</button>
+              <button type="button" class="cal-btn primary" id="calDoneBtn">确定</button>
+            </div>
+          </div>
         </div>
       </div>
       <div class="divider-v"></div>
@@ -1562,6 +1772,7 @@
       <button class="subtab active" data-tab="logs">日志 <span class="count-pill" id="countLogs">0</span></button>
       <button class="subtab" data-tab="providers">供应商 <span class="count-pill" id="countProviders">0</span><span class="count-pill" id="countLogin" style="margin-left:2px;">…</span></button>
       <button class="subtab" data-tab="cleanup" style="display:none">清理 <span class="count-pill" id="countCleanup">—</span></button>
+      <button class="subtab" data-tab="ext" style="display:none">扩展 <span class="count-pill" id="countExt">—</span></button>
     </div>
 
     <!-- Content -->
@@ -1579,7 +1790,7 @@
       </div>
       <div class="modal-body">
         <details class="set-group" open>
-          <summary>🐾 宠物外观<span class="set-sub" id="currentPetSub"><b id="currentPetName" style="color:#cbd5e1;">默认赛博小猫</b></span></summary>
+          <summary>🐾 宠物外观<span class="set-sub" id="currentPetSub"><b id="currentPetName" style="color:#cbd5e1;">默认 Clawd</b></span></summary>
           <div class="set-group-body">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <button class="btn" id="restartPetBtn">🔄 重启</button>
@@ -1675,6 +1886,51 @@
               <input type="text" id="behDndEnd" placeholder="08:00" style="width:62px;background:var(--bg-1);color:#e5e7eb;border:1px solid var(--line-2);border-radius:6px;padding:3px 6px;" />
               <button class="btn" id="savePetBehaviorBtn" style="padding:3px 10px;font-size:11px;">保存</button>
               <span id="petBehaviorStatus" style="font-size:11px;color:#9ca3af;"></span>
+            </div>
+          </div>
+        </details>
+
+        <details class="set-group">
+          <summary>🔊 音效与语音提示<span class="set-sub" id="soundStatusSub"></span></summary>
+          <div class="set-group-body">
+            <label class="check-row"><input type="checkbox" id="sndEnabled" /><span>启用提示音（勿扰或全屏时自动静音）</span></label>
+            <div style="display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap;">
+              <span>音效包</span>
+              <select id="sndPack" style="background:var(--bg-1);color:#e5e7eb;border:1px solid var(--line-2);border-radius:6px;padding:3px 8px;font-size:12px;">
+                <option value="retro">复古 8-bit</option>
+                <option value="soft">柔和木琴</option>
+                <option value="meow">宠物猫叫风</option>
+                <option value="voice">轻量语音播报</option>
+              </select>
+              <span>音量</span>
+              <input type="range" id="sndVolume" min="0" max="100" step="5" value="70" style="width:90px;" />
+              <span class="num" id="sndVolumeVal" style="font-size:11px;min-width:30px;">70%</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;">
+              <label class="check-row"><input type="checkbox" id="sndOnWaiting" checked /><span>等确认 / 审批</span></label>
+              <label class="check-row"><input type="checkbox" id="sndOnDone" checked /><span>任务完成</span></label>
+              <label class="check-row"><input type="checkbox" id="sndOnPet" checked /><span>摸头</span></label>
+              <label class="check-row"><input type="checkbox" id="sndOnError" checked /><span>出错</span></label>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button class="btn" id="testSoundBtn" style="padding:3px 10px;font-size:11px;">▶ 试听</button>
+              <button class="btn" id="saveSoundBtn" style="padding:3px 10px;font-size:11px;">保存音效</button>
+              <span id="soundSaveStatus" style="font-size:11px;color:#9ca3af;"></span>
+            </div>
+          </div>
+        </details>
+
+        <details class="set-group">
+          <summary>🛡 权限气泡审批（Claude Code）<span class="set-sub" id="hookStatusSub"></span></summary>
+          <div class="set-group-body">
+            <div style="font-size:11px;color:#9ca3af;line-height:1.5;">
+              为 Claude Code 安装 <code style="color:#e5e7eb;">PermissionRequest</code> Hook 后，Agent 请求执行命令或修改文件时，宠物头顶会直接弹出「✓ 允许 / ✕ 拒绝 / ↗ 终端」气泡。未运行 CC Pet 时自动回退到终端确认。
+            </div>
+            <div id="hookPathInfo" style="font-size:10px;color:#6b7280;word-break:break-all;"></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button class="btn" id="toggleHookBtn" style="padding:4px 10px;font-size:11px;">安装 Hook</button>
+              <button class="btn" id="simApprovalBtn" style="padding:4px 10px;font-size:11px;">模拟一条权限请求</button>
+              <span id="hookActionStatus" style="font-size:11px;color:#9ca3af;"></span>
             </div>
           </div>
         </details>
@@ -1850,6 +2106,42 @@
     </div>
   </div>
 
+  <!-- Prompt / Rules Markdown Editor Modal -->
+  <div class="modal" id="promptEditorModal">
+    <div class="modal-card" style="width:620px;max-width:94vw;max-height:88vh;display:flex;flex-direction:column;">
+      <div class="modal-head">
+        <span id="promptModalTitle">编辑指令</span>
+        <button class="btn" id="closePromptModal">关闭</button>
+      </div>
+      <div class="modal-body" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:8px;">
+        <div id="promptMetaFields" style="display:none;gap:8px;flex-direction:column;">
+          <div class="form-row">
+            <div class="form-label"><span>预设名称</span></div>
+            <input class="form-input" id="promptNameInput" placeholder="例如：简洁中文 / 严谨 Rust 工程" />
+          </div>
+          <div class="form-row">
+            <div class="form-label"><span>简介（可选）</span></div>
+            <input class="form-input" id="promptDescInput" placeholder="一句话说明这套规则的适用场景" />
+          </div>
+        </div>
+        <div id="promptTargetHint" style="font-size:11px;color:#9ca3af;word-break:break-all;"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:11px;color:#9ca3af;">Markdown 内容（保存前会自动备份原文件）</span>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="mini-btn" data-prompt-tpl="concise">插入：简洁中文</button>
+            <button type="button" class="mini-btn" data-prompt-tpl="rigorous">插入：严谨工程</button>
+          </div>
+        </div>
+        <textarea id="promptContentInput" rows="13" style="width:100%;box-sizing:border-box;background:var(--bg-1);color:#e5e7eb;border:1px solid var(--line-2);border-radius:8px;padding:10px;font-family:Consolas,monospace;font-size:12px;line-height:1.55;resize:vertical;"></textarea>
+        <div id="promptEditorError" style="font-size:11px;color:#f87171;display:none;"></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line-2);">
+        <button class="btn" id="cancelPromptModalBtn">取消</button>
+        <button class="btn btn-primary-mini" id="savePromptModalBtn">保存</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     if (!window.ccPetAPI) {
       const listeners = {
@@ -1924,6 +2216,18 @@
         cleanupGetSettings: () => post('/api/cleanup/get-settings'),
         cleanupSetSettings: (payload) => post('/api/cleanup/set-settings', payload),
         cleanupGetHistory: () => post('/api/cleanup/get-history'),
+        extList: () => post('/api/ext/list'),
+        extSetState: (payload) => post('/api/ext/set-state', payload),
+        extReveal: (payload) => post('/api/ext/reveal', payload),
+        extPromptsList: () => post('/api/ext/prompts/list'),
+        extPromptsSaveClient: (payload) => post('/api/ext/prompts/save-client', payload),
+        extPromptsSavePreset: (payload) => post('/api/ext/prompts/save-preset', payload),
+        extPromptsDeletePreset: (payload) => post('/api/ext/prompts/delete-preset', payload),
+        extPromptsApplyPreset: (payload) => post('/api/ext/prompts/apply-preset', payload),
+        approvalHookStatus: () => post('/api/approval/hook-status'),
+        approvalInstallHook: () => post('/api/approval/install-hook'),
+        approvalUninstallHook: () => post('/api/approval/uninstall-hook'),
+        approvalSimulate: (payload) => post('/api/approval/simulate', payload || {}),
         onDataUpdated: (cb) => onEvt('dashboard-updated', cb),
         onPanelShown: (cb) => onEvt('panel-shown', cb),
         onOpenPetSettings: (cb) => onEvt('open-pet-settings', cb),
@@ -2185,11 +2489,44 @@
       let bins;
       let binLabel;
       let nowIdx;
+      const customMatch = typeof currentRange === 'string' && /^custom:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(currentRange);
       if (currentRange === 'today') {
         bins = new Array(24).fill(0);
         ls.forEach((l) => { if (l.createdAt) bins[new Date(l.createdAt * 1000).getHours()] += 1; });
         nowIdx = new Date().getHours();
         binLabel = '按小时';
+      } else if (customMatch) {
+        const [, cStart, cEnd] = customMatch;
+        if (cStart === cEnd) {
+          bins = new Array(24).fill(0);
+          ls.forEach((l) => { if (l.createdAt) bins[new Date(l.createdAt * 1000).getHours()] += 1; });
+          const nowD = new Date();
+          const todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+          nowIdx = cStart === todayStr ? nowD.getHours() : -1;
+          binLabel = '按小时';
+        } else {
+          const [sy, sm, sd] = cStart.split('-').map(Number);
+          const [ey, em, ed] = cEnd.split('-').map(Number);
+          const startMs = new Date(sy, sm - 1, sd, 0, 0, 0, 0).getTime();
+          const endMs = new Date(ey, em - 1, ed, 0, 0, 0, 0).getTime();
+          const totalDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
+          const binCount = Math.min(totalDays, 30);
+          bins = new Array(binCount).fill(0);
+          ls.forEach((l) => {
+            if (!l.createdAt) return;
+            const dayIdx = Math.floor((l.createdAt * 1000 - startMs) / 86400000);
+            if (dayIdx >= 0 && dayIdx < totalDays) {
+              const b = binCount === totalDays ? dayIdx : Math.min(binCount - 1, Math.floor((dayIdx / totalDays) * binCount));
+              bins[b] += 1;
+            }
+          });
+          const nowStart = new Date(); nowStart.setHours(0, 0, 0, 0);
+          const todayIdx = Math.floor((nowStart.getTime() - startMs) / 86400000);
+          nowIdx = todayIdx >= 0 && todayIdx < totalDays
+            ? (binCount === totalDays ? todayIdx : Math.min(binCount - 1, Math.floor((todayIdx / totalDays) * binCount)))
+            : -1;
+          binLabel = '按天';
+        }
       } else {
         const days = currentRange === '30d' ? 30 : currentRange === '7d' ? 7 : 14;
         bins = new Array(days).fill(0);
@@ -2316,8 +2653,7 @@
       const exact = loginItems.find((it) => it.id === exactId);
       if (exact) return exact;
       if (sub.appType === 'claude' && (sub.liveQuotaKind === 'claude_oauth' || sub.category === 'official')) {
-        // Rust backend reports this login as `claude-code`; the old Node backend used `claude`.
-        return loginItems.find((it) => it.id === 'claude-code' || it.id === 'claude') || null;
+        return loginItems.find((it) => it.id === 'claude-code') || null;
       }
       if (sub.appType === 'codex' && (sub.liveQuotaKind === 'codex_oauth' || sub.category === 'official')) {
         return loginItems.find((it) => it.id === 'codex') || null;
@@ -2416,9 +2752,7 @@
             }
             return pool[0] || null;
           })();
-          const expiredSnapshot = win => live?.usage?.kind === 'claude_oauth'
-            && !!win?.resetsAt && Number(win.resetsAt) <= Date.now();
-          const pct = expiredSnapshot(primaryWin) ? null : livePct;
+          const pct = livePct;
           const primaryPace = pct !== null ? computeWindowPace(primaryWin || {}, pct) : null;
           const primaryReset = primaryWin ? formatResetIn(primaryWin.resetsAt || primaryWin.nextResetTime, pct) : '';
           const planBadge = live?.ok && live.usage?.planLevel
@@ -2434,8 +2768,6 @@
             headerStatusHtml = '<span class="prov-pct muted">…</span>';
           } else if (live && !live.ok) {
             headerStatusHtml = '<span class="prov-pct warn" title="查询失败">失败</span>';
-          } else if (expiredSnapshot(primaryWin)) {
-            headerStatusHtml = '<span class="prov-pct muted">已过期</span>';
           } else if (pct !== null) {
             const rem = Math.max(0, Math.round((100 - pct) * 10) / 10);
             const pctCls = primaryPace?.status === 'danger' ? 'danger' : primaryPace?.status === 'fast' ? 'warn' : '';
@@ -2454,9 +2786,6 @@
           } else if (live?.ok && liveWins.length) {
             const rows = liveWins
               .map((w) => {
-                if (expiredSnapshot(w)) {
-                  return `<div class="win-item"><div class="win-row"><span class="win-label">${escapeHtml(w.label)}</span><span class="win-reset">已过期</span></div></div>`;
-                }
                 const used = w.usedPercent !== undefined && w.usedPercent !== null
                   ? Number(w.usedPercent)
                   : w.remainingPercent !== undefined && w.remainingPercent !== null
@@ -2628,7 +2957,7 @@
           renderProviders([]);
           return;
         }
-        if (currentTab === 'cleanup') return;
+        if (currentTab === 'cleanup' || currentTab === 'ext') return;
         document.getElementById('mainBody').innerHTML = `<div class="empty">${escapeHtml(data?.error || '读取用量数据失败')}</div>`;
         return;
       }
@@ -2668,8 +2997,107 @@
 
     // Interactions
     const rangeDd = document.getElementById('rangeDd');
+    const rangeCalendar = document.getElementById('rangeCalendar');
+    const calTitle = document.getElementById('calTitle');
+    const calGrid = document.getElementById('calGrid');
+    const calSummary = document.getElementById('calSummary');
+
+    const fmtDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const fmtRangeBtnLabel = (s, e) => {
+      const thisYear = String(new Date().getFullYear());
+      const short = (str) => (str.startsWith(thisYear + '-') ? str.slice(5) : str);
+      return s === e ? short(s) : `${short(s)} ~ ${short(e)}`;
+    };
+
+    let calViewYear = new Date().getFullYear();
+    let calViewMonth = new Date().getMonth();
+    let calStart = null;
+    let calEnd = null;
+    let calPickingEnd = false;
+    let calHover = null;
+
+    function closeRangeCalendar() {
+      rangeCalendar.classList.remove('open');
+      rangeCalendar.setAttribute('aria-hidden', 'true');
+      calPickingEnd = false;
+      calHover = null;
+    }
+
+    function renderRangeCalendar() {
+      calTitle.textContent = `${calViewYear}年 ${calViewMonth + 1}月`;
+      const todayStr = fmtDateStr(new Date());
+      const firstDay = new Date(calViewYear, calViewMonth, 1);
+      // Monday = 0 ... Sunday = 6
+      const leadDays = (firstDay.getDay() + 6) % 7;
+      const gridStart = new Date(calViewYear, calViewMonth, 1 - leadDays);
+
+      let selA = calStart;
+      let selB = calEnd;
+      if (calPickingEnd && calStart && calHover) {
+        selA = calHover < calStart ? calHover : calStart;
+        selB = calHover < calStart ? calStart : calHover;
+      }
+
+      const cells = [];
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+        const ds = fmtDateStr(d);
+        const isOther = d.getMonth() !== calViewMonth;
+        const cls = ['cal-day'];
+        if (isOther) cls.push('other');
+        if (ds === todayStr) cls.push('today');
+        if (selA && selB) {
+          if (ds === selA) cls.push('range-start');
+          if (ds === selB) cls.push('range-end');
+          if (ds > selA && ds < selB) cls.push('in-range');
+        }
+        cells.push(`<button type="button" class="${cls.join(' ')}" data-date="${ds}">${d.getDate()}</button>`);
+      }
+      calGrid.innerHTML = cells.join('');
+
+      if (calStart && calEnd) {
+        calSummary.textContent = calStart === calEnd ? `${calStart} (当天)` : `${calStart} ~ ${calEnd}`;
+      } else {
+        calSummary.textContent = '点选当天，再点选结束';
+      }
+    }
+
+    async function applyCustomRange(startStr, endStr) {
+      const value = `custom:${startStr}:${endStr}`;
+      document.querySelectorAll('#rangeMenu [data-range]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-range') === 'custom');
+      });
+      document.getElementById('rangeLabel').textContent = fmtRangeBtnLabel(startStr, endStr);
+      document.getElementById('rangeSelect').setAttribute('data-value', value);
+      if (value === currentRange) return;
+      currentRange = value;
+      const data = await window.ccPetAPI.getDashboardData(currentRange);
+      renderAll(data);
+    }
+
+    function openRangeCalendar() {
+      const customMatch = typeof currentRange === 'string' && /^custom:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(currentRange);
+      if (customMatch) {
+        calStart = customMatch[1];
+        calEnd = customMatch[2];
+        const [y, m] = calEnd.split('-').map(Number);
+        calViewYear = y;
+        calViewMonth = m - 1;
+      } else {
+        const now = new Date();
+        calViewYear = now.getFullYear();
+        calViewMonth = now.getMonth();
+      }
+      calPickingEnd = false;
+      calHover = null;
+      renderRangeCalendar();
+      rangeCalendar.classList.add('open');
+      rangeCalendar.setAttribute('aria-hidden', 'false');
+    }
+
     document.getElementById('rangeSelect').addEventListener('click', (e) => {
       e.stopPropagation();
+      closeRangeCalendar();
       rangeDd.classList.toggle('open');
     });
     document.getElementById('rangeMenu').addEventListener('click', async (e) => {
@@ -2678,6 +3106,11 @@
       e.stopPropagation();
       rangeDd.classList.remove('open');
       const value = item.getAttribute('data-range');
+      if (value === 'custom') {
+        openRangeCalendar();
+        return;
+      }
+      closeRangeCalendar();
       document.querySelectorAll('#rangeMenu [data-range]').forEach((b) => b.classList.toggle('active', b === item));
       document.getElementById('rangeLabel').textContent = item.textContent;
       document.getElementById('rangeSelect').setAttribute('data-value', value);
@@ -2686,9 +3119,74 @@
       const data = await window.ccPetAPI.getDashboardData(currentRange);
       renderAll(data);
     });
+    rangeCalendar.addEventListener('click', (e) => e.stopPropagation());
+    document.getElementById('calPrevBtn').addEventListener('click', () => {
+      calViewMonth -= 1;
+      if (calViewMonth < 0) { calViewMonth = 11; calViewYear -= 1; }
+      renderRangeCalendar();
+    });
+    document.getElementById('calNextBtn').addEventListener('click', () => {
+      calViewMonth += 1;
+      if (calViewMonth > 11) { calViewMonth = 0; calViewYear += 1; }
+      renderRangeCalendar();
+    });
+    calGrid.addEventListener('click', async (e) => {
+      const cell = e.target.closest('[data-date]');
+      if (!cell) return;
+      const ds = cell.getAttribute('data-date');
+      if (!calPickingEnd) {
+        calStart = ds;
+        calEnd = ds;
+        calPickingEnd = true;
+        calHover = null;
+        renderRangeCalendar();
+        await applyCustomRange(calStart, calEnd);
+      } else {
+        const [s, en] = ds < calStart ? [ds, calStart] : [calStart, ds];
+        calStart = s;
+        calEnd = en;
+        calPickingEnd = false;
+        calHover = null;
+        renderRangeCalendar();
+        await applyCustomRange(calStart, calEnd);
+      }
+    });
+    calGrid.addEventListener('mouseover', (e) => {
+      if (!calPickingEnd) return;
+      const cell = e.target.closest('[data-date]');
+      const ds = cell ? cell.getAttribute('data-date') : null;
+      if (ds !== calHover) {
+        calHover = ds;
+        renderRangeCalendar();
+      }
+    });
+    calGrid.addEventListener('mouseleave', () => {
+      if (calPickingEnd && calHover !== null) {
+        calHover = null;
+        renderRangeCalendar();
+      }
+    });
+    document.getElementById('calTodayBtn').addEventListener('click', async () => {
+      const todayStr = fmtDateStr(new Date());
+      const now = new Date();
+      calViewYear = now.getFullYear();
+      calViewMonth = now.getMonth();
+      calStart = todayStr;
+      calEnd = todayStr;
+      calPickingEnd = false;
+      calHover = null;
+      renderRangeCalendar();
+      await applyCustomRange(todayStr, todayStr);
+    });
+    document.getElementById('calDoneBtn').addEventListener('click', () => {
+      closeRangeCalendar();
+    });
     // Close any open custom dropdown on outside click / Esc
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('#rangeDd')) rangeDd.classList.remove('open');
+      if (!e.target.closest('#rangeDd')) {
+        rangeDd.classList.remove('open');
+        closeRangeCalendar();
+      }
       document.querySelectorAll('.model-picker.open').forEach((p) => {
         if (!p.contains(e.target)) p.classList.remove('open');
       });
@@ -2696,6 +3194,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       rangeDd.classList.remove('open');
+      closeRangeCalendar();
       document.querySelectorAll('.model-picker.open').forEach((p) => p.classList.remove('open'));
     });
 
@@ -2716,6 +3215,10 @@
         }
         if (currentTab === 'cleanup') {
           renderCleanupTab();
+          return;
+        }
+        if (currentTab === 'ext') {
+          openExtTab();
           return;
         }
         if (latestData) renderAll(latestData);
@@ -3010,7 +3513,7 @@
         window.ccPetAPI.getPreheatConfig().catch(() => ({ ok: false, targets: [] })),
         fetch('/pet-summary').then((r) => r.json()).catch(() => null),
       ]);
-      document.getElementById('currentPetName').textContent = info?.config?.name || '默认赛博小猫';
+      document.getElementById('currentPetName').textContent = info?.config?.name || '默认 Clawd';
       renderPetActions(info?.config);
       document.getElementById('openAtLoginChk').checked = Boolean(appSettings?.openAtLogin);
       if (appSettings?.petBehavior) {
@@ -3024,7 +3527,19 @@
         document.getElementById('behDndFocus').checked = pb.dnd?.focusAssist !== false;
         document.getElementById('behDndStart').value = pb.dnd?.schedule?.start || '';
         document.getElementById('behDndEnd').value = pb.dnd?.schedule?.end || '';
+        const snd = pb.sound || {};
+        document.getElementById('sndEnabled').checked = Boolean(snd.enabled);
+        document.getElementById('sndPack').value = snd.pack || 'retro';
+        const vol = typeof snd.volume === 'number' ? snd.volume : 70;
+        document.getElementById('sndVolume').value = vol;
+        document.getElementById('sndVolumeVal').textContent = `${vol}%`;
+        document.getElementById('sndOnWaiting').checked = snd.onWaiting !== false;
+        document.getElementById('sndOnDone').checked = snd.onDone !== false;
+        document.getElementById('sndOnPet').checked = snd.onPet !== false;
+        document.getElementById('sndOnError').checked = snd.onError !== false;
+        document.getElementById('soundStatusSub').textContent = snd.enabled ? `${snd.pack || 'retro'} · ${vol}%` : '已静音';
       }
+      refreshHookStatus();
       if (summaryData?.growth) {
         const g = summaryData.growth;
         document.getElementById('gDaysTotal').textContent = g.daysTotal ?? '--';
@@ -3064,8 +3579,8 @@
     document.getElementById('resetDefaultPetBtn').addEventListener('click', async () => {
       try {
         await window.ccPetAPI.resetDefaultPet();
-        document.getElementById('currentPetName').textContent = '默认赛博小猫';
-        petApplyStatus.textContent = '已恢复默认小猫';
+        document.getElementById('currentPetName').textContent = '默认 Clawd';
+        petApplyStatus.textContent = '已恢复默认 Clawd';
         await refreshPetActions();
       } catch (err) {
         petApplyStatus.textContent = err.message || '恢复失败，原配置已保留';
@@ -3098,11 +3613,10 @@
       await window.ccPetAPI.quitApp();
     });
 
-    document.getElementById('savePetBehaviorBtn').addEventListener('click', async () => {
-      const status = document.getElementById('petBehaviorStatus');
+    function collectPetBehaviorPayload() {
       const start = document.getElementById('behDndStart').value.trim();
       const end = document.getElementById('behDndEnd').value.trim();
-      const payload = {
+      return {
         snapEdges: document.getElementById('behSnapEdges').checked,
         autoHide: document.getElementById('behAutoHide').checked,
         doubleClickPet: document.getElementById('behDoubleClick').checked,
@@ -3113,12 +3627,145 @@
           focusAssist: document.getElementById('behDndFocus').checked,
           schedule: (start && end) ? { start, end } : null,
         },
+        sound: {
+          enabled: document.getElementById('sndEnabled').checked,
+          pack: document.getElementById('sndPack').value || 'retro',
+          volume: Math.max(0, Math.min(100, parseInt(document.getElementById('sndVolume').value, 10) || 0)),
+          onWaiting: document.getElementById('sndOnWaiting').checked,
+          onDone: document.getElementById('sndOnDone').checked,
+          onPet: document.getElementById('sndOnPet').checked,
+          onError: document.getElementById('sndOnError').checked,
+        },
       };
+    }
+
+    document.getElementById('savePetBehaviorBtn').addEventListener('click', async () => {
+      const status = document.getElementById('petBehaviorStatus');
       try {
-        await window.ccPetAPI.setPetBehavior(payload);
+        await window.ccPetAPI.setPetBehavior(collectPetBehaviorPayload());
         status.textContent = '已保存';
       } catch (err) {
         status.textContent = err.message || '保存失败';
+      }
+    });
+
+    document.getElementById('sndVolume').addEventListener('input', (e) => {
+      document.getElementById('sndVolumeVal').textContent = `${e.target.value}%`;
+    });
+
+    function previewSoundInPanel(pack, volume) {
+      const vol = Math.max(0, Math.min(1, (Number(volume) || 0) / 100));
+      if (vol <= 0) return;
+      if (pack === 'voice' && window.speechSynthesis) {
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance('任务完成');
+          u.lang = 'zh-CN';
+          u.volume = vol;
+          window.speechSynthesis.speak(u);
+          return;
+        } catch {}
+      }
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = pack === 'soft'
+          ? [[523.3, 523.3, 0.09], [659.3, 659.3, 0.09], [784.0, 784.0, 0.16]]
+          : pack === 'meow'
+            ? [[620, 980, 0.11], [740, 1140, 0.15]]
+            : [[523.3, 523.3, 0.07], [659.3, 659.3, 0.07], [784.0, 784.0, 0.07], [1046.5, 1046.5, 0.16]];
+        let t = ctx.currentTime + 0.01;
+        for (const [f1, f2, dur] of notes) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = pack === 'retro' ? 'square' : 'sine';
+          osc.frequency.setValueAtTime(f1, t);
+          if (f2 !== f1) osc.frequency.linearRampToValueAtTime(f2, t + dur);
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(vol * 0.18, t + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + dur + 0.01);
+          t += dur + 0.02;
+        }
+        setTimeout(() => { try { ctx.close(); } catch {} }, Math.ceil((t - ctx.currentTime + 0.2) * 1000));
+      } catch {}
+    }
+
+    document.getElementById('testSoundBtn').addEventListener('click', () => {
+      previewSoundInPanel(
+        document.getElementById('sndPack').value || 'retro',
+        parseInt(document.getElementById('sndVolume').value, 10) || 70
+      );
+    });
+
+    document.getElementById('saveSoundBtn').addEventListener('click', async () => {
+      const status = document.getElementById('soundSaveStatus');
+      const payload = collectPetBehaviorPayload();
+      try {
+        await window.ccPetAPI.setPetBehavior(payload);
+        status.textContent = '已保存';
+        document.getElementById('soundStatusSub').textContent = payload.sound.enabled
+          ? `${payload.sound.pack} · ${payload.sound.volume}%`
+          : '已静音';
+      } catch (err) {
+        status.textContent = err.message || '保存失败';
+      }
+    });
+
+    let hookInstalledState = false;
+    async function refreshHookStatus() {
+      const sub = document.getElementById('hookStatusSub');
+      const btn = document.getElementById('toggleHookBtn');
+      const info = document.getElementById('hookPathInfo');
+      if (!sub || !btn) return;
+      try {
+        const res = await window.ccPetAPI.approvalHookStatus();
+        hookInstalledState = Boolean(res?.installed);
+        sub.textContent = hookInstalledState ? '已安装' : '未安装';
+        btn.textContent = hookInstalledState ? '卸载 Hook' : '一键安装 Hook';
+        if (info && res?.settingsPath) {
+          info.textContent = `配置文件：${res.settingsPath}`;
+        }
+      } catch {
+        sub.textContent = '当前后端不支持，请重启桌宠';
+        btn.disabled = true;
+      }
+    }
+
+    document.getElementById('toggleHookBtn').addEventListener('click', async () => {
+      const st = document.getElementById('hookActionStatus');
+      const btn = document.getElementById('toggleHookBtn');
+      btn.disabled = true;
+      st.textContent = hookInstalledState ? '正在卸载…' : '正在安装…';
+      try {
+        const res = hookInstalledState
+          ? await window.ccPetAPI.approvalUninstallHook()
+          : await window.ccPetAPI.approvalInstallHook();
+        hookInstalledState = Boolean(res?.installed);
+        document.getElementById('hookStatusSub').textContent = hookInstalledState ? '已安装' : '未安装';
+        btn.textContent = hookInstalledState ? '卸载 Hook' : '一键安装 Hook';
+        st.textContent = hookInstalledState ? '已安装（已自动备份原 settings.json）' : '已卸载';
+      } catch (err) {
+        st.textContent = err.message || '操作失败';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('simApprovalBtn').addEventListener('click', async () => {
+      const st = document.getElementById('hookActionStatus');
+      try {
+        await window.ccPetAPI.approvalSimulate({
+          toolName: 'Bash',
+          toolInput: { command: 'npm test', description: '模拟 Claude Code 请求运行测试命令' },
+        });
+        st.textContent = '已发送模拟权限气泡到桌面宠物';
+      } catch (err) {
+        st.textContent = err.message || '发送失败';
       }
     });
 
@@ -3208,7 +3855,7 @@
       try {
         const info = await window.ccPetAPI.getPetConfig();
         renderPetActions(info?.config);
-        document.getElementById('currentPetName').textContent = info?.config?.mode === 'custom' ? (info.config.name || '自定义宠物') : '默认赛博小猫';
+        document.getElementById('currentPetName').textContent = info?.config?.mode === 'custom' ? (info.config.name || '自定义宠物') : '默认 Clawd';
       } catch {}
     }
 
@@ -4665,12 +5312,905 @@
       }
     });
 
+    // ---------- Extensions: global skills and MCP ----------
+    const EXT_CELL = {
+      enabled: { sym: '●', cls: 'on', text: '已启用' },
+      disabled: { sym: '○', cls: 'off', text: '未启用' },
+      drifted: { sym: '◐', cls: 'drift', text: '不一致' },
+      off: { sym: '⊘', cls: 'muted', text: '配置里已停用' },
+      readonly: { sym: '🔒', cls: 'ro', text: '只读' },
+    };
+    const EXT_VIA = { link: '链接到库', 'external-link': '链接到库外的文件夹', folder: '独立文件夹' };
+    const EXT_KIND = { stdio: '本地命令', http: 'HTTP', sse: 'SSE', unknown: '无法识别' };
+    const EXT_STALE_MS = 30000;
+    const EXT_HIDDEN_KEY = 'ccpet.extHidden';
+    function loadExtHidden() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(EXT_HIDDEN_KEY) || '{}');
+        return {
+          skills: new Set(Array.isArray(raw.skills) ? raw.skills : []),
+          mcp: new Set(Array.isArray(raw.mcp) ? raw.mcp : []),
+        };
+      } catch {
+        return { skills: new Set(), mcp: new Set() };
+      }
+    }
+    function saveExtHidden() {
+      try {
+        localStorage.setItem(EXT_HIDDEN_KEY, JSON.stringify({
+          skills: [...extState.hidden.skills],
+          mcp: [...extState.hidden.mcp],
+        }));
+      } catch {}
+    }
+    function extIsHidden(kind, key) {
+      return Boolean(extState.hidden[kind]?.has(key));
+    }
+    const extState = {
+      data: null,
+      loading: false,
+      error: null,
+      kind: 'skills',
+      query: '',
+      expanded: new Set(),
+      busy: new Set(),
+      rowErrors: new Map(),
+      hidden: loadExtHidden(),
+      showHidden: false,
+      loadedAt: 0,
+    };
+    let extMenuEl = null;
+
+    function closeExtMenu() {
+      if (extMenuEl) {
+        extMenuEl.remove();
+        extMenuEl = null;
+      }
+    }
+    function extHasProblem(row) {
+      return (row.issues || []).length > 0 || Object.values(row.states || {}).some(s => s.state === 'drifted');
+    }
+    function extIsReadonly(row) {
+      return row.source === 'plugin' || row.source === 'builtin';
+    }
+    function extVisibleRows(d, kind) {
+      return (d?.[kind] || []).filter(r => !extIsHidden(kind, r.key));
+    }
+    function extProblemCount(d) {
+      return [...extVisibleRows(d, 'skills'), ...extVisibleRows(d, 'mcp')].filter(extHasProblem).length;
+    }
+    function updateExtCount() {
+      const pill = document.getElementById('countExt');
+      const d = extState.data;
+      if (!d || !d.ok) { pill.textContent = extState.error ? '!' : '—'; pill.title = ''; return; }
+      const problems = extProblemCount(d);
+      const total = extVisibleRows(d, 'skills').length + extVisibleRows(d, 'mcp').length;
+      pill.textContent = problems ? `⚠ ${problems}` : String(total);
+      pill.title = problems ? `${problems} 处不一致` : '';
+    }
+    async function loadExt() {
+      if (extState.loading) return;
+      extState.loading = true;
+      renderExtTab();
+      try {
+        extState.data = await window.ccPetAPI.extList();
+        extState.error = null;
+        extState.loadedAt = Date.now();
+      } catch (err) {
+        extState.error = err.status === 404 ? '当前后端不支持扩展管理，请重启桌宠。' : (err.message || '读取失败');
+      } finally {
+        extState.loading = false;
+        updateExtCount();
+        renderExtTab();
+      }
+    }
+    function openExtTab() {
+      closeExtMenu();
+      renderExtTab();
+      if (!extState.data || Date.now() - extState.loadedAt > EXT_STALE_MS) loadExt();
+    }
+    // Show a client column when it is installed or anything references it.
+    function extColumns(d, rows) {
+      return (d.clients || []).filter(c => c.installed || rows.some(r => (r.states[c.id] || {}).state !== 'disabled'));
+    }
+    // One clickable chip per client under the summary: click to open state dropdown.
+    function extChipHtml(row, client, st) {
+      const meta = EXT_CELL[st.state] || EXT_CELL.disabled;
+      const inactive = st.state === 'readonly' && !st.active;
+      const busyKey = `${extState.kind}:${row.key}:${client.id}`;
+      const isBusy = extState.busy.has(busyKey);
+      let tip = `${client.name}：${meta.text}`;
+      if (st.state === 'readonly') tip += st.active ? '（插件已启用）' : '（插件未启用）';
+      if (st.via) tip += ` · ${EXT_VIA[st.via] || st.via}`;
+      if (st.reason) tip += `\n${st.reason}`;
+      if (st.path) tip += `\n${st.path}`;
+      tip += '\n点击切换状态';
+      return `<button type="button" class="ext-chip ${meta.cls}${inactive ? ' inactive' : ''}${isBusy ? ' busy' : ''}" data-ext-chip-key="${escapeHtml(row.key)}" data-ext-chip-client="${escapeHtml(client.id)}" title="${escapeHtml(tip)}"><span class="ext-chip-sym">${isBusy ? '…' : meta.sym}</span>${escapeHtml(client.name)}<span class="ext-chip-arrow">▾</span></button>`;
+    }
+    function extShortTag(text) {
+      if (!text) return '异常';
+      if (text.includes('合集')) return '合集';
+      if (text.includes('没有 SKILL.md')) return '缺文件';
+      if (text.includes('找不到')) return '缺失';
+      if (text.includes('不同') || text.includes('不一样')) return '有差异';
+      if (text.includes('没有') || text.includes('未启用')) return '未同步';
+      return '异常';
+    }
+    function extDetailHtml(row, cols, problems) {
+      const lines = [];
+      const line = (label, value, mono) => lines.push(`<div class="ext-detail-line"><span class="ext-detail-label">${escapeHtml(label)}</span><span class="${mono ? 'ext-mono' : ''}">${value}</span></div>`);
+      if (problems && problems.length) {
+        line('状态说明', problems.map(p => escapeHtml(p)).join('<br>'));
+      }
+      const srv = row.server;
+      if (srv) {
+        line('类型', escapeHtml(EXT_KIND[srv.kind] || srv.kind));
+        if (srv.command) line('命令', escapeHtml([srv.command, ...(srv.args || [])].join(' ')), true);
+        if (srv.url) line('地址', escapeHtml(srv.url), true);
+        if ((srv.envKeys || []).length) line('环境变量', `${escapeHtml(srv.envKeys.join(', '))} <span style="color:var(--text-4)">（值已隐藏）</span>`, true);
+        if ((srv.headerKeys || []).length) line('请求头', `${escapeHtml(srv.headerKeys.join(', '))} <span style="color:var(--text-4)">（值已隐藏）</span>`, true);
+      }
+      if (row.libraryPath) line('库里的位置', escapeHtml(row.libraryPath), true);
+      for (const c of cols) {
+        const st = row.states[c.id];
+        if (!st || st.state === 'disabled') continue;
+        const meta = EXT_CELL[st.state] || EXT_CELL.disabled;
+        const parts = [escapeHtml(meta.text)];
+        if (st.via) parts.push(escapeHtml(EXT_VIA[st.via] || st.via));
+        if (st.path) parts.push(`<span class="ext-mono" style="color:var(--text-3)">${escapeHtml(st.path)}</span>`);
+        line(c.name, parts.join(' · '));
+      }
+      return lines.length ? `<div class="ext-detail">${lines.join('')}</div>` : '';
+    }
+    function extRowHtml(row, cols, isHiddenCard = false) {
+      const expanded = extState.expanded.has(row.key);
+      const byReason = new Map();
+      for (const c of cols) {
+        const st = row.states[c.id];
+        if (st && st.state === 'drifted' && st.reason) byReason.set(st.reason, [...(byReason.get(st.reason) || []), c.name]);
+      }
+      const problems = [...(row.issues || []), ...[...byReason].map(([reason, names]) => `${names.join('、')}：${reason}`)];
+      const badges = [`<span class="ext-badge ${escapeHtml(row.source)}">${escapeHtml(row.sourceLabel)}</span>`];
+      if (row.server) badges.push(`<span class="ext-badge kind">${escapeHtml(EXT_KIND[row.server.kind] || row.server.kind)}</span>`);
+      if (problems.length) {
+        const tag = extShortTag(problems[0]);
+        badges.push(`<span class="ext-badge warn" title="${escapeHtml(problems.join('\n'))}">⚠ ${escapeHtml(tag)}</span>`);
+      }
+      // MCP servers rarely carry a description; fall back to what they run.
+      const summary = row.description
+        || (row.server ? [row.server.command, ...(row.server.args || [])].filter(Boolean).join(' ') || row.server.url || '' : '');
+      const summaryHtml = summary
+        ? `<div class="ext-summary${row.description ? '' : ' ext-mono'}${expanded ? ' full' : ''}">${escapeHtml(summary)}</div>`
+        : '<div class="ext-summary empty-summary">没有写摘要</div>';
+      const rowErr = extState.rowErrors.get(row.key);
+      const rowErrHtml = rowErr ? `<div class="ext-row-err">✗ ${escapeHtml(rowErr)}</div>` : '';
+      const search = `${row.name} ${row.key} ${summary} ${row.sourceLabel}`.toLowerCase();
+      const ro = extIsReadonly(row) ? ' ext-ro' : '';
+      const actionBtn = isHiddenCard
+        ? `<button type="button" class="ext-restore-btn" data-ext-unhide="${escapeHtml(row.key)}" title="恢复在列表中显示">恢复</button>`
+        : `<button type="button" class="ext-hide-btn" data-ext-hide="${escapeHtml(row.key)}" title="从列表隐藏（不删除实际 Skill 或 MCP）">✕</button>`;
+      return `<div class="ext-card${ro}${isHiddenCard ? ' ext-hidden-card' : ''}${problems.length ? ' has-problem' : ''}${expanded ? ' expanded' : ''}" data-ext-search="${escapeHtml(search)}" data-ext-toggle="${escapeHtml(row.key)}">
+        <div class="ext-card-head">
+          <span class="ext-card-name">${escapeHtml(row.name)}</span>${badges.join('')}
+          <span class="ext-card-caret">${expanded ? '收起' : '详情'}</span>
+          ${actionBtn}
+        </div>
+        ${summaryHtml}
+        ${rowErrHtml}
+        <div class="ext-chips">${cols.map(c => extChipHtml(row, c, row.states[c.id] || { state: 'disabled' })).join('')}</div>
+        ${expanded ? extDetailHtml(row, cols, problems) : ''}
+      </div>`;
+    }
+    function extBuildMenuSpec(row, client, cols) {
+      const st = row.states[client.id] || { state: 'disabled' };
+      const meta = EXT_CELL[st.state] || EXT_CELL.disabled;
+      const isSkill = extState.kind === 'skills';
+      const isRo = extIsReadonly(row) || st.state === 'readonly';
+      const items = [];
+      let note = '';
+
+      if (isRo) {
+        note = `${row.sourceLabel}${st.state === 'readonly' ? (st.active ? '（已启用）' : '（插件未启用）') : ''}，由插件或系统管理，不可切换。`;
+      } else if (isSkill) {
+        const otherSources = cols.filter(c => {
+          const cs = row.states[c.id];
+          return c.id !== client.id && cs && (cs.state === 'enabled' || cs.state === 'drifted') && cs.path;
+        });
+        const diverged = row.source === 'unmanaged' && otherSources.some(c => (row.states[c.id]?.reason || '').includes('内容不同'));
+        if (st.state === 'enabled') {
+          items.push({ sym: '●', label: '已安装', current: true, disabled: true });
+          if (row.source === 'unmanaged') {
+            items.push({ sym: '📥', label: '收编入库', hint: '移入库并换成链接，方便装给其他客户端', action: 'adopt' });
+          }
+          items.push({
+            sym: '○',
+            label: '未安装',
+            hint: st.via === 'link' ? '仅移除链接，库里保留' : '移入系统回收站',
+            action: 'remove',
+            danger: st.via !== 'link',
+          });
+        } else if (st.state === 'disabled') {
+          if (row.source === 'unmanaged') {
+            if (diverged && otherSources.length > 1) {
+              for (const src of otherSources) {
+                items.push({
+                  sym: '●',
+                  label: `收编 ${src.name} 版并安装`,
+                  hint: `以 ${src.name} 的版本入库并装给 ${client.name}`,
+                  action: 'enable',
+                  sourceClient: src.id,
+                });
+              }
+            } else {
+              items.push({
+                sym: '●',
+                label: '收编并安装',
+                hint: `自动收编入库并装给 ${client.name}`,
+                action: 'enable',
+              });
+            }
+          } else {
+            items.push({ sym: '●', label: '已安装', hint: '建立库目录联接', action: 'enable' });
+          }
+          items.push({ sym: '○', label: '未安装', current: true, disabled: true });
+        } else if (st.state === 'drifted') {
+          if (row.source === 'library') {
+            if (row.libraryPath) {
+              items.push({ sym: '●', label: '以库为准覆盖', hint: '用库版本替换并建链接', action: 'use-library' });
+            }
+            if (st.path) {
+              items.push({ sym: '⬆', label: '把此端版本存回库', hint: '更新库文件并换成链接', action: 'save-to-library' });
+            }
+            items.push({
+              sym: '○',
+              label: '未安装',
+              hint: st.path ? (st.via === 'link' ? '仅移除链接' : '移入系统回收站') : '清除库里启用标记',
+              action: 'remove',
+              danger: Boolean(st.path && st.via !== 'link'),
+            });
+          } else {
+            items.push({ sym: '📥', label: '以此端版本收编入库', hint: '移入库并换成链接', action: 'adopt' });
+            items.push({ sym: '○', label: '未安装', hint: '移入系统回收站', action: 'remove', danger: true });
+          }
+        }
+      } else {
+        // MCP
+        const canDisable = Boolean(client.supportsDisable);
+        const otherSources = cols.filter(c => {
+          const cs = row.states[c.id];
+          return c.id !== client.id && cs && cs.path && cs.state !== 'disabled';
+        });
+        const diverged = row.source === 'unmanaged' && otherSources.some(c => (row.states[c.id]?.reason || '').includes('不同'));
+        if (st.state === 'enabled') {
+          items.push({ sym: '●', label: '已启用', current: true, disabled: true });
+          if (row.source === 'unmanaged') {
+            items.push({ sym: '📥', label: '收编入库', hint: '保存到库，方便装给其他客户端', action: 'adopt' });
+          }
+          if (canDisable) {
+            items.push({ sym: '⊘', label: '配置里停用', hint: '保留配置，仅设为停用', action: 'disable' });
+          }
+          items.push({ sym: '○', label: '从配置移除', hint: '修改前自动备份原配置', action: 'remove', danger: row.source === 'unmanaged' && otherSources.length === 0 });
+        } else if (st.state === 'off') {
+          items.push({ sym: '●', label: '已启用', hint: '重新开启此 MCP', action: 'enable' });
+          items.push({ sym: '⊘', label: '配置里停用', current: true, disabled: true });
+          if (row.source === 'unmanaged') {
+            items.push({ sym: '📥', label: '收编入库', hint: '保存到库，方便装给其他客户端', action: 'adopt' });
+          }
+          items.push({ sym: '○', label: '从配置移除', hint: '修改前自动备份原配置', action: 'remove' });
+        } else if (st.state === 'disabled') {
+          if (row.source === 'unmanaged') {
+            if (diverged && otherSources.length > 1) {
+              for (const src of otherSources) {
+                items.push({
+                  sym: '●',
+                  label: `收编 ${src.name} 版并启用`,
+                  hint: `以 ${src.name} 的配置入库并写入 ${client.name}`,
+                  action: 'enable',
+                  sourceClient: src.id,
+                });
+              }
+            } else {
+              items.push({ sym: '●', label: '收编并启用', hint: `自动收编入库并写入 ${client.name}`, action: 'enable' });
+            }
+          } else {
+            items.push({ sym: '●', label: '已启用', hint: '写入客户端配置', action: 'enable' });
+            if (canDisable) {
+              items.push({ sym: '⊘', label: '写入并停用', hint: '写入配置但默认停用', action: 'disable' });
+            }
+          }
+          items.push({ sym: '○', label: '未安装', current: true, disabled: true });
+        } else if (st.state === 'drifted') {
+          if (row.source === 'library') {
+            items.push({ sym: '●', label: '以库为准覆盖', hint: '用库配置覆盖此端（先备份）', action: 'use-library' });
+            if (st.path) {
+              items.push({ sym: '⬆', label: '把此端配置存回库', hint: '用此端配置更新库', action: 'save-to-library' });
+            }
+            if (canDisable && st.path) {
+              items.push({ sym: '⊘', label: '配置里停用', hint: '保留配置，仅设为停用', action: 'disable' });
+            }
+            items.push({ sym: '○', label: '从配置移除', hint: st.path ? '删除此端配置（先备份）' : '清除库里启用标记', action: 'remove', danger: Boolean(st.path) });
+          } else {
+            items.push({ sym: '📥', label: '以此端配置收编入库', action: 'adopt' });
+            if (canDisable) {
+              items.push({ sym: '⊘', label: '配置里停用', action: 'disable' });
+            }
+            items.push({ sym: '○', label: '从配置移除', hint: '删除此端配置（先备份）', action: 'remove', danger: true });
+          }
+        }
+      }
+
+      const headState = st.state === 'drifted' && st.reason
+        ? `${meta.text}（${extShortTag(st.reason)}）`
+        : meta.text;
+      if (!note && st.reason) note = st.reason;
+      const canReveal = Boolean(st.path || row.libraryPath);
+      return {
+        head: `${client.name} · ${headState}`,
+        note,
+        items,
+        canReveal,
+      };
+    }
+    async function runExtAction(row, client, action, sourceClient, confirmed = false) {
+      closeExtMenu();
+      const apiKind = extState.kind === 'skills' ? 'skill' : 'mcp';
+      const busyKey = `${extState.kind}:${row.key}:${client.id}`;
+      extState.busy.add(busyKey);
+      extState.rowErrors.delete(row.key);
+      renderExtTab();
+      try {
+        const payload = { kind: apiKind, key: row.key, client: client.id, action, confirmed };
+        if (sourceClient) payload.sourceClient = sourceClient;
+        const res = await window.ccPetAPI.extSetState(payload);
+        if (res && res.needsConfirm) {
+          extState.busy.delete(busyKey);
+          renderExtTab();
+          if (window.confirm(res.confirmMessage || '确定执行此操作吗？')) {
+            await runExtAction(row, client, action, sourceClient, true);
+          }
+          return;
+        }
+        if (!res || !res.ok) {
+          extState.rowErrors.set(row.key, res?.error || '操作失败');
+          return;
+        }
+        await loadExt();
+      } catch (err) {
+        extState.rowErrors.set(row.key, err.message || '操作失败');
+      } finally {
+        extState.busy.delete(busyKey);
+        renderExtTab();
+      }
+    }
+    async function runExtReveal(row, client) {
+      closeExtMenu();
+      const apiKind = extState.kind === 'skills' ? 'skill' : 'mcp';
+      try {
+        const res = await window.ccPetAPI.extReveal({ kind: apiKind, key: row.key, client: client.id });
+        if (!res || !res.ok) {
+          extState.rowErrors.set(row.key, res?.error || '打开位置失败');
+          renderExtTab();
+        }
+      } catch (err) {
+        extState.rowErrors.set(row.key, err.message || '打开位置失败');
+        renderExtTab();
+      }
+    }
+    function openExtMenu(chipBtn, row, client, cols) {
+      const sameChip = extMenuEl && extMenuEl.dataset.anchor === `${row.key}::${client.id}`;
+      closeExtMenu();
+      if (sameChip) return;
+
+      const spec = extBuildMenuSpec(row, client, cols);
+      const menu = document.createElement('div');
+      menu.className = 'ext-menu';
+      menu.dataset.anchor = `${row.key}::${client.id}`;
+
+      let html = `<div class="ext-menu-head">${escapeHtml(spec.head)}</div>`;
+      if (spec.note) {
+        html += `<div class="ext-menu-note">${escapeHtml(spec.note)}</div>`;
+      }
+      spec.items.forEach((it, idx) => {
+        html += `<button type="button" class="ext-menu-item${it.danger ? ' danger' : ''}" data-ext-menu-idx="${idx}" ${it.disabled ? 'disabled' : ''}>
+          <span class="ext-menu-item-sym">${escapeHtml(it.sym || '')}</span>
+          <span class="ext-menu-item-body">
+            <span>${escapeHtml(it.label)}</span>
+            ${it.hint ? `<span class="ext-menu-item-hint">${escapeHtml(it.hint)}</span>` : ''}
+          </span>
+          ${it.current ? '<span class="ext-menu-item-check">✓</span>' : ''}
+        </button>`;
+      });
+      if (spec.canReveal) {
+        html += `<div class="ext-menu-sep"></div>
+          <button type="button" class="ext-menu-item" data-ext-menu-reveal="1">
+            <span class="ext-menu-item-sym">📂</span>
+            <span class="ext-menu-item-body"><span>在资源管理器中打开</span></span>
+          </button>`;
+      }
+      menu.innerHTML = html;
+      document.body.appendChild(menu);
+
+      // Position near the clicked chip without overflowing the viewport.
+      const rect = chipBtn.getBoundingClientRect();
+      const mw = menu.offsetWidth || 220;
+      const mh = menu.offsetHeight || 140;
+      let left = rect.left;
+      if (left + mw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - mw - 8);
+      let top = rect.bottom + 4;
+      if (top + mh > window.innerHeight - 8) top = Math.max(8, rect.top - mh - 4);
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+
+      menu.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (ev.target.closest('[data-ext-menu-reveal]')) {
+          runExtReveal(row, client);
+          return;
+        }
+        const btn = ev.target.closest('[data-ext-menu-idx]');
+        if (!btn || btn.disabled) return;
+        const item = spec.items[Number(btn.dataset.extMenuIdx)];
+        if (item && item.action) {
+          runExtAction(row, client, item.action, item.sourceClient || null, false);
+        }
+      });
+      extMenuEl = menu;
+    }
+    const promptState = {
+      data: null,
+      loading: false,
+      error: null,
+      loadedAt: 0,
+      statusMsg: '',
+    };
+    async function loadPrompts() {
+      if (promptState.loading) return;
+      promptState.loading = true;
+      if (currentTab === 'ext' && extState.kind === 'prompts') renderExtTab();
+      try {
+        promptState.data = await window.ccPetAPI.extPromptsList();
+        promptState.error = null;
+        promptState.loadedAt = Date.now();
+      } catch (err) {
+        promptState.error = err.message || '读取提示词失败';
+      } finally {
+        promptState.loading = false;
+        if (currentTab === 'ext' && extState.kind === 'prompts') renderExtTab();
+      }
+    }
+
+    function renderPromptsBody(d, pData) {
+      if (!pData) {
+        return `<div class="empty">${escapeHtml(promptState.error || '正在读取各客户端全局指令文件…')}</div>`;
+      }
+      const clients = pData.clients || [];
+      const presets = pData.presets || [];
+      const q = extState.query || '';
+
+      const clientCards = clients.map((c) => {
+        const badge = c.matchedPresetName
+          ? `<span class="ext-chip ext-state-enabled" style="cursor:default;">匹配预设：${escapeHtml(c.matchedPresetName)}</span>`
+          : c.exists
+            ? `<span class="ext-chip ext-state-enabled" style="cursor:default;">已存在 · ${c.lineCount} 行 / ${c.charCount} 字</span>`
+            : `<span class="ext-chip ext-state-disabled" style="cursor:default;">尚未创建</span>`;
+        const preview = c.content
+          ? escapeHtml(c.content.split(/\r?\n/).slice(0, 2).join(' ').slice(0, 110))
+          : '点击「编辑」直接创建该客户端的全局规则文件，或从下方预设一键应用。';
+        return `<div class="cleanup-item ext-row">
+          <div class="ext-row-main">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="ext-name">${escapeHtml(c.clientName)} · <code style="font-size:11px;color:#93c5fd;">${escapeHtml(c.fileName)}</code></span>
+              ${badge}
+            </div>
+            <div class="ext-summary" style="margin-top:3px;">${preview}</div>
+            <div style="font-size:10px;color:#6b7280;margin-top:3px;word-break:break-all;">${escapeHtml(c.path)}</div>
+            <div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;">
+              <button class="mini-btn" data-prompt-edit-client="${escapeHtml(c.clientId)}">✎ 编辑</button>
+              ${c.exists && c.content ? `<button class="mini-btn" data-prompt-save-from-client="${escapeHtml(c.clientId)}">★ 存为预设</button>` : ''}
+              ${c.exists ? `<button class="mini-btn" data-prompt-reveal="${escapeHtml(c.path)}">打开位置</button>` : ''}
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+
+      const filteredPresets = presets.filter((p) => {
+        if (!q) return true;
+        return `${p.name} ${p.description || ''} ${p.content || ''}`.toLowerCase().includes(q);
+      });
+      const presetCards = filteredPresets.length
+        ? filteredPresets.map((p) => {
+            const lines = p.content ? p.content.split(/\r?\n/).length : 0;
+            const applyBtns = clients.map((c) =>
+              `<button class="mini-btn" data-prompt-apply="${escapeHtml(p.id)}" data-prompt-target="${escapeHtml(c.clientId)}">→ ${escapeHtml(c.clientName)}</button>`
+            ).join('');
+            return `<div class="cleanup-item ext-row">
+              <div class="ext-row-main">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <span class="ext-name">${escapeHtml(p.name)} <span style="font-size:10px;color:#9ca3af;font-weight:400;">(${lines} 行)</span></span>
+                  <div style="display:flex;gap:5px;">
+                    <button class="mini-btn" data-prompt-edit-preset="${escapeHtml(p.id)}">✎ 编辑</button>
+                    <button class="mini-btn" data-prompt-del-preset="${escapeHtml(p.id)}" style="color:#fca5a5;">删除</button>
+                  </div>
+                </div>
+                ${p.description ? `<div class="ext-summary" style="margin-top:2px;">${escapeHtml(p.description)}</div>` : ''}
+                <div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;align-items:center;">
+                  <span style="font-size:10px;color:#9ca3af;">应用到：</span>
+                  ${applyBtns}
+                  <button class="mini-btn" data-prompt-apply="${escapeHtml(p.id)}" data-prompt-target="all" style="color:#86efac;">→ 全部客户端</button>
+                </div>
+              </div>
+            </div>`;
+          }).join('')
+        : `<div class="empty" style="height:auto;padding:18px 0;">还没有提示词预设，点右上角「+ 新建预设」或从上方客户端文件「存为预设」。</div>`;
+
+      return `<div class="ext-section" style="margin-top:0;">各客户端全局规则文件</div>
+        ${clientCards}
+        <div class="ext-section" style="display:flex;align-items:center;justify-content:space-between;">
+          <span>预设库（${presets.length}）</span>
+          <button class="mini-btn" id="newPromptPresetBtn">+ 新建预设</button>
+        </div>
+        ${presetCards}`;
+    }
+
+    function renderExtTab() {
+      if (currentTab !== 'ext') return;
+      const body = document.getElementById('mainBody');
+      const d = extState.data;
+      if (!d && extState.kind !== 'prompts') {
+        body.innerHTML = `<div class="empty">${escapeHtml(extState.error || '正在读取各客户端的 Skill 和 MCP…')}</div>`;
+        return;
+      }
+      const previousList = body.querySelector('.ext-list');
+      const listTop = previousList ? previousList.scrollTop : 0;
+
+      if (extState.kind === 'prompts') {
+        const pData = promptState.data;
+        const meta = ['全局 CLAUDE.md / AGENTS.md 集中管理'];
+        if (promptState.statusMsg) meta.push(promptState.statusMsg);
+        if (promptState.loading) meta.push('刷新中…');
+        const errHtml = promptState.error ? `<div class="cleanup-warn">⚠ ${escapeHtml(promptState.error)}</div>` : '';
+        body.innerHTML = `<div class="cleanup-wrap">
+          <div class="cleanup-top" style="padding:8px 10px;">
+            <div class="cleanup-modes" style="flex-shrink:0;">
+              <button class="cleanup-mode-btn" data-ext-kind="skills">Skills ${extVisibleRows(d, 'skills').length}</button>
+              <button class="cleanup-mode-btn" data-ext-kind="mcp">MCP ${extVisibleRows(d, 'mcp').length}</button>
+              <button class="cleanup-mode-btn active" data-ext-kind="prompts">指令 ${(pData?.presets || []).length}</button>
+            </div>
+            <div class="cleanup-sub" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(meta.join(' · '))}</div>
+            <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+              <input class="cleanup-input" id="extSearch" placeholder="搜索预设" value="${escapeHtml(extState.query)}" style="min-width:130px;max-width:160px;" />
+              <button class="btn" id="extRefreshBtn" ${promptState.loading ? 'disabled' : ''}>↻ 刷新</button>
+            </div>
+          </div>
+          ${errHtml}
+          <div class="cleanup-list ext-list">${renderPromptsBody(d, pData)}</div>
+          <div class="cleanup-footer"><span class="cleanup-sub">写入任何客户端规则文件前都会自动备份到备份目录。</span></div>
+        </div>`;
+        const list = body.querySelector('.ext-list');
+        if (list) list.scrollTop = listTop;
+        return;
+      }
+
+      const allRows = d[extState.kind] || [];
+      const rows = allRows.filter(r => !extIsHidden(extState.kind, r.key));
+      const hiddenRows = allRows.filter(r => extIsHidden(extState.kind, r.key));
+      const cols = extColumns(d, allRows);
+      const rank = r => (extHasProblem(r) ? 0 : 1);
+      const editable = rows.filter(r => !extIsReadonly(r)).sort((a, b) => rank(a) - rank(b));
+      const readonly = rows.filter(extIsReadonly);
+      const problems = extProblemCount(d);
+
+      const lib = d.library || {};
+      const libText = lib.kind === 'cc-switch'
+        ? '由 CC Switch 库管理'
+        : lib.kind === 'cc-pet'
+          ? '由 CC Pet 库管理'
+          : '未检测到 CC Switch，首次操作将自动创建 CC Pet 库';
+      const meta = [libText];
+      if (problems) meta.push(`${problems} 处不一致`);
+      if (extState.loading) meta.push('刷新中…');
+      else if (extState.loadedAt) meta.push(`更新于 ${fmtTimeAgo(extState.loadedAt)}`);
+
+      const errors = (d.clients || []).flatMap(c => (c.errors || []).map(e => `${c.name}：${e.file} ${e.error}`));
+      if (lib.error) errors.unshift(lib.error);
+      if (extState.error) errors.unshift(extState.error);
+      const errorHtml = errors.map(t => `<div class="cleanup-warn">⚠ ${escapeHtml(t)}</div>`).join('');
+
+      const kindLabel = extState.kind === 'skills' ? 'Skill' : 'MCP';
+      let listHtml = editable.map(r => extRowHtml(r, cols)).join('');
+      if (!editable.length && !readonly.length) listHtml += `<div class="empty" style="height:auto;padding:24px 0;">${hiddenRows.length ? `所有${kindLabel}已隐藏显示` : `还没有${kindLabel}`}</div>`;
+      else if (!editable.length) listHtml += `<div class="empty" style="height:auto;padding:16px 0;">没有可编辑的${kindLabel}</div>`;
+      if (readonly.length) {
+        listHtml += `<div class="ext-section">插件与内置（只读，${readonly.length}）</div>`;
+        listHtml += readonly.map(r => extRowHtml(r, cols)).join('');
+      }
+      if (hiddenRows.length && extState.showHidden) {
+        listHtml += `<div class="ext-section" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span>已隐藏显示（${hiddenRows.length}，仅隐藏列表项，不删除实际文件）</span>
+          <button type="button" class="ext-restore-btn" id="extRestoreAllBtn">全部恢复</button>
+        </div>`;
+        listHtml += hiddenRows.map(r => extRowHtml(r, cols, true)).join('');
+      }
+      const hiddenToggleHtml = hiddenRows.length
+        ? `<button type="button" class="btn ext-hidden-btn" id="extToggleHiddenBtn" title="查看或恢复已隐藏的显示项">${extState.showHidden ? `收起已隐藏 (${hiddenRows.length})` : `已隐藏 ${hiddenRows.length}`}</button>`
+        : '';
+      const footNotes = ['点卡片右上角 ✕ 仅隐藏显示（不删文件）；点状态标签可切换安装或停用。'];
+      if (extState.kind === 'mcp' && d.claudeProjectMcpCount) footNotes.push(`Claude 另有 ${d.claudeProjectMcpCount} 个项目级 MCP 未列出。`);
+
+      body.innerHTML = `<div class="cleanup-wrap">
+        <div class="cleanup-top" style="padding:8px 10px;">
+          <div class="cleanup-modes" style="flex-shrink:0;">
+            <button class="cleanup-mode-btn ${extState.kind === 'skills' ? 'active' : ''}" data-ext-kind="skills">Skills ${extVisibleRows(d, 'skills').length}</button>
+            <button class="cleanup-mode-btn ${extState.kind === 'mcp' ? 'active' : ''}" data-ext-kind="mcp">MCP ${extVisibleRows(d, 'mcp').length}</button>
+            <button class="cleanup-mode-btn" data-ext-kind="prompts">指令 ${(promptState.data?.presets || []).length}</button>
+          </div>
+          <div class="cleanup-sub" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(meta.join(' · '))}</div>
+          <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+            ${hiddenToggleHtml}
+            <input class="cleanup-input" id="extSearch" placeholder="搜索名称或摘要" value="${escapeHtml(extState.query)}" style="min-width:130px;max-width:170px;" />
+            <button class="btn" id="extRefreshBtn" ${extState.loading ? 'disabled' : ''}>↻ 刷新</button>
+          </div>
+        </div>
+        ${errorHtml}
+        <div class="cleanup-list ext-list">${listHtml}</div>
+        <div class="cleanup-footer"><span class="cleanup-sub">${escapeHtml(footNotes.join(' '))}</span>
+          <span class="cleanup-sub">● 启用 ○ 未启用 ◐ 不一致 ⊘ 配置里停用 🔒 只读</span></div>
+      </div>`;
+      extApplyFilter();
+      const list = body.querySelector('.ext-list');
+      if (list) list.scrollTop = listTop;
+    }
+    document.addEventListener('click', (e) => {
+      if (extMenuEl && !extMenuEl.contains(e.target) && !e.target.closest('[data-ext-chip-key]')) {
+        closeExtMenu();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeExtMenu();
+    });
+    window.addEventListener('resize', closeExtMenu);
+    document.getElementById('mainBody').addEventListener('click', (e) => {
+      if (currentTab !== 'ext') return;
+      const hideBtn = e.target.closest('[data-ext-hide]');
+      if (hideBtn) {
+        e.stopPropagation();
+        closeExtMenu();
+        const key = hideBtn.getAttribute('data-ext-hide');
+        if (extState.hidden[extState.kind]) {
+          extState.hidden[extState.kind].add(key);
+          extState.expanded.delete(key);
+          saveExtHidden();
+          updateExtCount();
+          renderExtTab();
+        }
+        return;
+      }
+      const unhideBtn = e.target.closest('[data-ext-unhide]');
+      if (unhideBtn) {
+        e.stopPropagation();
+        closeExtMenu();
+        const key = unhideBtn.getAttribute('data-ext-unhide');
+        if (extState.hidden[extState.kind]) {
+          extState.hidden[extState.kind].delete(key);
+          saveExtHidden();
+          updateExtCount();
+          renderExtTab();
+        }
+        return;
+      }
+      if (e.target.closest('#extToggleHiddenBtn')) {
+        closeExtMenu();
+        extState.showHidden = !extState.showHidden;
+        renderExtTab();
+        return;
+      }
+      if (e.target.closest('#extRestoreAllBtn')) {
+        closeExtMenu();
+        if (extState.hidden[extState.kind]) {
+          extState.hidden[extState.kind].clear();
+          extState.showHidden = false;
+          saveExtHidden();
+          updateExtCount();
+          renderExtTab();
+        }
+        return;
+      }
+      const chip = e.target.closest('[data-ext-chip-key]');
+      if (chip) {
+        e.stopPropagation();
+        const key = chip.getAttribute('data-ext-chip-key');
+        const clientId = chip.getAttribute('data-ext-chip-client');
+        const d = extState.data;
+        if (!d) return;
+        const rows = d[extState.kind] || [];
+        const cols = extColumns(d, rows);
+        const row = rows.find(r => r.key === key);
+        const client = cols.find(c => c.id === clientId);
+        if (row && client) openExtMenu(chip, row, client, cols);
+        return;
+      }
+      const kindBtn = e.target.closest('[data-ext-kind]');
+      if (kindBtn) {
+        closeExtMenu();
+        extState.kind = kindBtn.getAttribute('data-ext-kind');
+        if (extState.kind === 'prompts' && !promptState.data) loadPrompts();
+        renderExtTab();
+        const list = document.querySelector('.ext-list');
+        if (list) list.scrollTop = 0;
+        return;
+      }
+      if (e.target.closest('#extRefreshBtn')) {
+        closeExtMenu();
+        if (extState.kind === 'prompts') loadPrompts();
+        else loadExt();
+        return;
+      }
+      if (extState.kind === 'prompts') {
+        const editClientBtn = e.target.closest('[data-prompt-edit-client]');
+        if (editClientBtn) {
+          const cid = editClientBtn.getAttribute('data-prompt-edit-client');
+          const c = (promptState.data?.clients || []).find(x => x.clientId === cid);
+          if (c) openPromptEditor({ mode: 'client', clientId: c.clientId, title: `编辑 ${c.clientName} (${c.fileName})`, hint: c.path, content: c.content || '' });
+          return;
+        }
+        const saveFromClientBtn = e.target.closest('[data-prompt-save-from-client]');
+        if (saveFromClientBtn) {
+          const cid = saveFromClientBtn.getAttribute('data-prompt-save-from-client');
+          const c = (promptState.data?.clients || []).find(x => x.clientId === cid);
+          if (c) openPromptEditor({ mode: 'preset', id: null, title: `从 ${c.clientName} 创建预设`, name: `${c.clientName} 默认规则`, description: '', content: c.content || '' });
+          return;
+        }
+        const revealBtn = e.target.closest('[data-prompt-reveal]');
+        if (revealBtn) {
+          window.ccPetAPI.extReveal({ path: revealBtn.getAttribute('data-prompt-reveal') }).catch(() => {});
+          return;
+        }
+        if (e.target.closest('#newPromptPresetBtn')) {
+          openPromptEditor({ mode: 'preset', id: null, title: '新建提示词预设', name: '', description: '', content: '' });
+          return;
+        }
+        const editPresetBtn = e.target.closest('[data-prompt-edit-preset]');
+        if (editPresetBtn) {
+          const pid = editPresetBtn.getAttribute('data-prompt-edit-preset');
+          const p = (promptState.data?.presets || []).find(x => x.id === pid);
+          if (p) openPromptEditor({ mode: 'preset', id: p.id, title: `编辑预设：${p.name}`, name: p.name, description: p.description || '', content: p.content || '' });
+          return;
+        }
+        const delPresetBtn = e.target.closest('[data-prompt-del-preset]');
+        if (delPresetBtn) {
+          const pid = delPresetBtn.getAttribute('data-prompt-del-preset');
+          window.ccPetAPI.extPromptsDeletePreset({ id: pid }).then((res) => {
+            promptState.data = res;
+            promptState.statusMsg = '已删除预设';
+            renderExtTab();
+          }).catch((err) => {
+            promptState.error = err.message || '删除失败';
+            renderExtTab();
+          });
+          return;
+        }
+        const applyBtn = e.target.closest('[data-prompt-apply]');
+        if (applyBtn) {
+          const pid = applyBtn.getAttribute('data-prompt-apply');
+          const target = applyBtn.getAttribute('data-prompt-target');
+          const clientIds = target === 'all'
+            ? (promptState.data?.clients || []).map(c => c.clientId)
+            : [target];
+          window.ccPetAPI.extPromptsApplyPreset({ presetId: pid, clientIds }).then((res) => {
+            promptState.data = res;
+            promptState.statusMsg = `已应用到 ${clientIds.join(' / ')}`;
+            renderExtTab();
+          }).catch((err) => {
+            promptState.error = err.message || '应用失败';
+            renderExtTab();
+          });
+          return;
+        }
+      }
+      const toggle = e.target.closest('[data-ext-toggle]');
+      // Let people select and copy paths in the details without collapsing the card.
+      if (toggle && !e.target.closest('.ext-detail') && !String(window.getSelection() || '')) {
+        closeExtMenu();
+        const key = toggle.getAttribute('data-ext-toggle');
+        if (extState.expanded.has(key)) extState.expanded.delete(key); else extState.expanded.add(key);
+        renderExtTab();
+      }
+    });
+    // Filter in place so typing never loses focus to a re-render.
+    document.getElementById('mainBody').addEventListener('input', (e) => {
+      if (currentTab !== 'ext' || e.target.id !== 'extSearch') return;
+      extState.query = e.target.value.trim().toLowerCase();
+      if (extState.kind === 'prompts') renderExtTab();
+      else extApplyFilter();
+    });
+
+    // ---- Prompt Editor Modal ----
+    const promptModal = document.getElementById('promptEditorModal');
+    let promptEditorCtx = null;
+    const PROMPT_TEMPLATES = {
+      concise: '# 沟通风格\n- 默认使用简洁清晰的中文回答。\n- 先给结论或直接动手修改，避免冗长客套。\n- 遇到不确定的破坏性操作前先确认。\n',
+      rigorous: '# 工程规范\n- 修改代码前先阅读相关上下文与现有测试。\n- 保持最小改动原则，不无故重构无关代码。\n- 每次改动完成后运行测试验证，确保零回归。\n',
+    };
+    function openPromptEditor(ctx) {
+      promptEditorCtx = ctx;
+      document.getElementById('promptModalTitle').textContent = ctx.title || '编辑指令';
+      const metaEl = document.getElementById('promptMetaFields');
+      const hintEl = document.getElementById('promptTargetHint');
+      const errEl = document.getElementById('promptEditorError');
+      errEl.style.display = 'none';
+      if (ctx.mode === 'preset') {
+        metaEl.style.display = 'flex';
+        hintEl.textContent = '';
+        document.getElementById('promptNameInput').value = ctx.name || '';
+        document.getElementById('promptDescInput').value = ctx.description || '';
+      } else {
+        metaEl.style.display = 'none';
+        hintEl.textContent = ctx.hint ? `目标文件：${ctx.hint}` : '';
+      }
+      document.getElementById('promptContentInput').value = ctx.content || '';
+      promptModal.classList.add('open');
+    }
+    function closePromptEditor() {
+      promptModal.classList.remove('open');
+      promptEditorCtx = null;
+    }
+    document.getElementById('closePromptModal').addEventListener('click', closePromptEditor);
+    document.getElementById('cancelPromptModalBtn').addEventListener('click', closePromptEditor);
+    promptModal.addEventListener('click', (e) => { if (e.target === promptModal) closePromptEditor(); });
+    promptModal.querySelectorAll('[data-prompt-tpl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-prompt-tpl');
+        const ta = document.getElementById('promptContentInput');
+        const tpl = PROMPT_TEMPLATES[key] || '';
+        ta.value = ta.value.trim() ? `${ta.value.trimEnd()}\n\n${tpl}` : tpl;
+      });
+    });
+    document.getElementById('savePromptModalBtn').addEventListener('click', async () => {
+      if (!promptEditorCtx) return;
+      const errEl = document.getElementById('promptEditorError');
+      errEl.style.display = 'none';
+      const content = document.getElementById('promptContentInput').value;
+      try {
+        if (promptEditorCtx.mode === 'client') {
+          const res = await window.ccPetAPI.extPromptsSaveClient({ clientId: promptEditorCtx.clientId, content });
+          promptState.data = res;
+          promptState.statusMsg = '已保存客户端规则';
+        } else {
+          const name = document.getElementById('promptNameInput').value.trim();
+          const description = document.getElementById('promptDescInput').value.trim();
+          if (!name) {
+            errEl.textContent = '请输入预设名称';
+            errEl.style.display = 'block';
+            return;
+          }
+          const res = await window.ccPetAPI.extPromptsSavePreset({ id: promptEditorCtx.id, name, description, content });
+          promptState.data = res;
+          promptState.statusMsg = `已保存预设「${name}」`;
+        }
+        closePromptEditor();
+        renderExtTab();
+      } catch (err) {
+        errEl.textContent = err.message || '保存失败';
+        errEl.style.display = 'block';
+      }
+    });
+    function extApplyFilter() {
+      document.querySelectorAll('.ext-card').forEach(el => {
+        el.style.display = !extState.query || el.dataset.extSearch.includes(extState.query) ? '' : 'none';
+      });
+      const section = document.querySelector('.ext-section');
+      if (section) {
+        const anyReadonly = [...document.querySelectorAll('.ext-card.ext-ro')].some(el => el.style.display !== 'none');
+        section.style.display = anyReadonly ? '' : 'none';
+      }
+    }
+
     // Never send provider mutations to an older backend that edited CC Switch.
     window.ccPetAPI.listProviders().then(data => {
       providerApiReady = data?.ok && Array.isArray(data.providers);
     }).catch((err) => {
       backendNote = err.status === 404
-        ? '当前是 Node 兼容模式或旧版服务。请重启 Rust 版以切换厂商。'
+        ? '当前后端版本过旧，请重启桌宠以切换厂商。'
         : '读取厂商库失败，请检查权限并重启桌宠。';
     }).finally(() => {
       if (currentTab === 'providers') renderProviders(latestData?.subscriptions || []);
@@ -4679,6 +6219,7 @@
       cleanupState.settings = settings;
       supportsManagement = true;
       document.querySelector('[data-tab=cleanup]').style.display = '';
+      document.querySelector('[data-tab=ext]').style.display = '';
     }).catch(() => {});
   </script>
 </body>

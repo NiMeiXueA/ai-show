@@ -317,6 +317,28 @@ describe('other ranges', () => {
     const r = await be.post('/api/get-dashboard-data', {});
     assert.equal(r.json.range, '7d');
   });
+
+  test('custom single-day and date-range filters include only matching dates', async () => {
+    const fmt = (ms) => {
+      const dt = new Date(ms);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    };
+    const threeDaysAgo = fmt(fx.nowMs - 3 * 86400000);
+    const fiveDaysAgo = fmt(fx.nowMs - 5 * 86400000);
+    const yesterday = fmt(fx.nowMs - 1 * 86400000);
+
+    const single = await dash(`custom:${threeDaysAgo}:${threeDaysAgo}`);
+    assert.equal(single.summary.totalRequests, 1);
+    assert.equal(single.recentLogs[0].requestId, 'p-3');
+
+    const ranged = await dash(`custom:${fiveDaysAgo}:${yesterday}`);
+    assert.equal(ranged.summary.totalRequests, 1);
+    assert.equal(ranged.recentLogs[0].requestId, 'p-3');
+
+    const reversed = await dash(`custom:${yesterday}:${fiveDaysAgo}`);
+    assert.equal(reversed.summary.totalRequests, 1);
+    assert.equal(reversed.recentLogs[0].requestId, 'p-3');
+  });
 });
 
 describe('without cc-switch', () => {

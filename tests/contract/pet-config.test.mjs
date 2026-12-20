@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeSandbox, startBackend, REPO_ROOT } from './lib/harness.mjs';
 
-const DEFAULT_CFG = { mode: 'default', name: '默认赛博小猫', framePaths: [], fps: 7 };
+const DEFAULT_CFG = { mode: 'default', name: '默认 Clawd', framePaths: [], fps: 7 };
 const PNG = fs.readFileSync(path.join(REPO_ROOT, 'src', 'assets', 'icon.png'));
 const dataUrl = (mime = 'image/png') => `data:${mime};base64,${PNG.toString('base64')}`;
 

@@ -31,6 +31,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use tokio_stream::StreamExt;
 
+pub mod approval;
 pub mod pet_state;
 
 pub const PANEL_WIDTH: i32 = 880;
@@ -100,6 +101,7 @@ pub struct ServerState {
     pub deep_login_lock: tokio::sync::Mutex<()>,
     pub pet_runtime: Mutex<pet_state::PetRuntimeState>,
     pub pet_behavior: Mutex<pet_state::PetBehaviorConfig>,
+    pub approval: Arc<approval::ApprovalManager>,
 }
 
 impl ServerState {
@@ -795,11 +797,7 @@ fn build_pet_summary_payload(
                     let live_window = |win: &Value, label: &str, length: i64| {
                         let mut payload = build_window_payload(win, label, length, false);
                         if kind == "claude_oauth" {
-                            if win["resetsAt"].as_i64().is_some_and(|at| at <= now_ms()) {
-                                payload = build_window_payload(&json!({}), label, length, false);
-                                payload["stale"] = json!(true);
-                                payload["resetText"] = json!("额度快照已过期");
-                            } else if usage.is_some_and(|u| u["stale"] == true) {
+                            if usage.is_some_and(|u| u["stale"] == true) {
                                 payload["stale"] = json!(true);
                                 payload["resetText"] = json!(format!("缓存 {}", payload["resetText"].as_str().unwrap_or("")));
                             }
@@ -865,6 +863,12 @@ fn build_pet_summary_payload(
         cleanup_hint,
         &behavior,
     );
+    let pending_approvals = state.approval.list();
+    let effective_pet_state = if !pending_approvals.is_empty() && extras.pet_state != "sleeping" {
+        "waiting".to_string()
+    } else {
+        extras.pet_state
+    };
     json!({
         "ok": true,
         "appType": lq.app_type,
@@ -882,9 +886,11 @@ fn build_pet_summary_payload(
         "percent": percent,
         "sessions": sessions,
         "conversations": formatted_convs,
+        "pendingApprovals": pending_approvals,
+        "pendingApprovalCount": pending_approvals.len(),
         "notice": extras.notice,
         "cleanupHint": extras.cleanup_hint,
-        "petState": extras.pet_state,
+        "petState": effective_pet_state,
         "petMood": extras.pet_mood,
         "petStateSince": extras.pet_state_since,
         "doneEvent": extras.done_event,
@@ -902,7 +908,7 @@ pub fn load_pet_config() -> Value {
             return v;
         }
     }
-    json!({ "mode": "default", "name": "默认赛博小猫", "framePaths": [], "fps": 7 })
+    json!({ "mode": "default", "name": "默认 Clawd", "framePaths": [], "fps": 7 })
 }
 
 fn save_pet_config(cfg: &Value) -> Result<(), String> {
@@ -1299,6 +1305,29 @@ async fn get_pet_event(
     Json(state.pet_runtime.lock().unwrap().record_pet_event(kind))
 }
 
+async fn get_approval_decide(
+    State(state): State<Arc<ServerState>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Json<Value> {
+    let id = q.get("id").map(|s| s.as_str()).unwrap_or("");
+    let decision_str = q.get("decision").map(|s| s.as_str()).unwrap_or("defer");
+    let reason = q.get("reason").cloned();
+    let decision = match decision_str {
+        "allow" => approval::ApprovalDecision::Allow,
+        "deny" => approval::ApprovalDecision::Deny { reason },
+        _ => approval::ApprovalDecision::Defer,
+    };
+    let resolved = state.approval.decide(id, decision);
+    if resolved.is_some() {
+        let _ = state.pet_runtime.lock().unwrap().record_pet_event("waitingJump");
+        state.emit_sse(
+            "approval-updated",
+            json!({ "pendingApprovals": state.approval.list() }),
+        );
+    }
+    Json(json!({ "ok": resolved.is_some(), "resolved": resolved }))
+}
+
 async fn get_dnd(
     State(state): State<Arc<ServerState>>,
     Query(q): Query<HashMap<String, String>>,
@@ -1614,7 +1643,7 @@ async fn handle_api_post(
                 save_custom_pet(&body)
             } else {
                 let cfg = json!({
-                    "mode": "default", "name": "默认赛博小猫", "framePaths": [], "fps": 7,
+                    "mode": "default", "name": "默认 Clawd", "framePaths": [], "fps": 7,
                 });
                 save_pet_config(&cfg).map(|_| cfg)
             };
@@ -1748,6 +1777,256 @@ async fn handle_api_post(
             }
             Json(json!({ "ok": true })).into_response()
         }
+        "/api/approval/request" => {
+            let app_id = body
+                .get("appId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("claude")
+                .to_string();
+            let app_label = body
+                .get("appLabel")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Claude")
+                .to_string();
+            let tool_name = body
+                .get("tool_name")
+                .or_else(|| body.get("toolName"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("Tool")
+                .to_string();
+            let tool_input = body
+                .get("tool_input")
+                .or_else(|| body.get("toolInput"))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            let cwd = body
+                .get("cwd")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let session_id = body
+                .get("session_id")
+                .or_else(|| body.get("sessionId"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let timeout_secs = body.get("timeoutSec").and_then(|v| v.as_u64());
+            let state_for_cb = Arc::clone(&state);
+            let decision = state
+                .approval
+                .request_and_wait(
+                    app_id,
+                    app_label,
+                    tool_name,
+                    tool_input,
+                    cwd,
+                    session_id,
+                    timeout_secs,
+                    move || {
+                        state_for_cb.emit_sse(
+                            "approval-updated",
+                            json!({ "pendingApprovals": state_for_cb.approval.list() }),
+                        );
+                    },
+                )
+                .await;
+            let resp = match decision {
+                approval::ApprovalDecision::Allow => json!({ "ok": true, "decision": "allow" }),
+                approval::ApprovalDecision::Deny { reason } => json!({
+                    "ok": true,
+                    "decision": "deny",
+                    "reason": reason.unwrap_or_else(|| "用户在 CC Pet 桌面宠物中拒绝了该操作".to_string()),
+                }),
+                approval::ApprovalDecision::Defer => json!({ "ok": true, "decision": "defer" }),
+            };
+            Json(resp).into_response()
+        }
+        "/api/approval/decide" => {
+            let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let decision_str = body.get("decision").and_then(|v| v.as_str()).unwrap_or("defer");
+            let reason = body.get("reason").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let decision = match decision_str {
+                "allow" => approval::ApprovalDecision::Allow,
+                "deny" => approval::ApprovalDecision::Deny { reason },
+                _ => approval::ApprovalDecision::Defer,
+            };
+            let resolved = state.approval.decide(id, decision);
+            if resolved.is_some() {
+                let _ = state.pet_runtime.lock().unwrap().record_pet_event("waitingJump");
+                state.emit_sse(
+                    "approval-updated",
+                    json!({ "pendingApprovals": state.approval.list() }),
+                );
+            }
+            Json(json!({ "ok": resolved.is_some(), "resolved": resolved })).into_response()
+        }
+        "/api/approval/simulate" => {
+            let tool_name = body
+                .get("toolName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Bash");
+            let tool_input = body
+                .get("toolInput")
+                .cloned()
+                .unwrap_or_else(|| json!({ "command": "npm test", "description": "模拟权限审批测试" }));
+            let view = state.approval.push_simulated(tool_name, &tool_input);
+            state.emit_sse(
+                "approval-updated",
+                json!({ "pendingApprovals": state.approval.list() }),
+            );
+            Json(json!({ "ok": true, "item": view })).into_response()
+        }
+        "/api/approval/hook-status" => {
+            let settings_path = approval::claude_settings_path();
+            let script_path = approval::hook_script_path(&state.repo_root);
+            Json(approval::hook_status_at(&settings_path, &script_path)).into_response()
+        }
+        "/api/approval/install-hook" => {
+            let settings_path = approval::claude_settings_path();
+            let script_path = approval::hook_script_path(&state.repo_root);
+            match approval::install_hook_at(&settings_path, &script_path) {
+                Ok(v) => Json(v).into_response(),
+                Err(err) => settings_error(err),
+            }
+        }
+        "/api/approval/uninstall-hook" => {
+            let settings_path = approval::claude_settings_path();
+            let script_path = approval::hook_script_path(&state.repo_root);
+            match approval::uninstall_hook_at(&settings_path, &script_path) {
+                Ok(v) => Json(v).into_response(),
+                Err(err) => settings_error(err),
+            }
+        }
+        "/api/ext/list" => match tokio::task::spawn_blocking(cc_pet_extensions::list).await {
+            Ok(data) => Json(data).into_response(),
+            Err(_) => settings_error("读取扩展列表失败".to_string()),
+        },
+        "/api/ext/set-state" => {
+            let req: cc_pet_extensions::SetStateRequest = match serde_json::from_value(body) {
+                Ok(v) => v,
+                Err(e) => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "ok": false, "error": format!("参数错误: {e}") })),
+                    )
+                        .into_response()
+                }
+            };
+            match tokio::task::spawn_blocking(move || cc_pet_extensions::set_state(&req)).await {
+                Ok(data) => Json(data).into_response(),
+                Err(_) => settings_error("切换扩展状态失败".to_string()),
+            }
+        }
+        "/api/ext/reveal" => {
+            let req: cc_pet_extensions::RevealRequest = match serde_json::from_value(body) {
+                Ok(v) => v,
+                Err(e) => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "ok": false, "error": format!("参数错误: {e}") })),
+                    )
+                        .into_response()
+                }
+            };
+            match tokio::task::spawn_blocking(move || cc_pet_extensions::reveal(&req)).await {
+                Ok(data) => Json(data).into_response(),
+                Err(_) => settings_error("打开位置失败".to_string()),
+            }
+        }
+        "/api/ext/prompts/list" => {
+            match tokio::task::spawn_blocking(cc_pet_extensions::prompts::list).await {
+                Ok(data) => Json(data).into_response(),
+                Err(_) => settings_error("读取提示词列表失败".to_string()),
+            }
+        }
+        "/api/ext/prompts/save-client" => {
+            let req: cc_pet_extensions::prompts::SaveClientPromptRequest =
+                match serde_json::from_value(body) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({ "ok": false, "error": format!("参数错误: {e}") })),
+                        )
+                            .into_response()
+                    }
+                };
+            match tokio::task::spawn_blocking(move || {
+                cc_pet_extensions::prompts::save_client_prompt(&req)
+            })
+            .await
+            {
+                Ok(Ok(data)) => Json(data).into_response(),
+                Ok(Err(err)) => settings_error(err),
+                Err(_) => settings_error("保存客户端提示词失败".to_string()),
+            }
+        }
+        "/api/ext/prompts/save-preset" => {
+            let req: cc_pet_extensions::prompts::SavePresetRequest =
+                match serde_json::from_value(body) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({ "ok": false, "error": format!("参数错误: {e}") })),
+                        )
+                            .into_response()
+                    }
+                };
+            match tokio::task::spawn_blocking(move || {
+                cc_pet_extensions::prompts::save_preset(&req)
+            })
+            .await
+            {
+                Ok(Ok(data)) => Json(data).into_response(),
+                Ok(Err(err)) => settings_error(err),
+                Err(_) => settings_error("保存提示词预设失败".to_string()),
+            }
+        }
+        "/api/ext/prompts/delete-preset" => {
+            let req: cc_pet_extensions::prompts::DeletePresetRequest =
+                match serde_json::from_value(body) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({ "ok": false, "error": format!("参数错误: {e}") })),
+                        )
+                            .into_response()
+                    }
+                };
+            match tokio::task::spawn_blocking(move || {
+                cc_pet_extensions::prompts::delete_preset(&req)
+            })
+            .await
+            {
+                Ok(Ok(data)) => Json(data).into_response(),
+                Ok(Err(err)) => settings_error(err),
+                Err(_) => settings_error("删除提示词预设失败".to_string()),
+            }
+        }
+        "/api/ext/prompts/apply-preset" => {
+            let req: cc_pet_extensions::prompts::ApplyPresetRequest =
+                match serde_json::from_value(body) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({ "ok": false, "error": format!("参数错误: {e}") })),
+                        )
+                            .into_response()
+                    }
+                };
+            match tokio::task::spawn_blocking(move || {
+                cc_pet_extensions::prompts::apply_preset(&req)
+            })
+            .await
+            {
+                Ok(Ok(data)) => Json(data).into_response(),
+                Ok(Err(err)) => settings_error(err),
+                Err(_) => settings_error("应用提示词预设失败".to_string()),
+            }
+        }
         "/api/providers/list" => match cc_pet_sources::providers::list_providers() {
             Ok(data) => Json(data).into_response(),
             Err(err) => settings_error(err),
@@ -1823,6 +2102,7 @@ pub fn build_router(state: Arc<ServerState>) -> Router {
         .route("/api/{*endpoint}", post(handle_api_post))
         .route("/pet-summary", get(get_pet_summary))
         .route("/pet-event", get(get_pet_event))
+        .route("/approval-decide", get(get_approval_decide))
         .route("/dnd", get(get_dnd))
         .route("/set-click-through", get(get_set_click_through))
         .route("/toggle-panel", get(get_toggle_panel))

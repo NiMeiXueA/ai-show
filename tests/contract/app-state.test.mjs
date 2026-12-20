@@ -51,13 +51,20 @@ describe('SSE /api/events', () => {
 
 describe('open at login', () => {
   test('round-trips through the autostart store', async () => {
-    assert.deepEqual((await be.post('/api/get-app-settings')).json, { openAtLogin: false });
+    // get-app-settings also carries the pet behaviour config the panel's settings view reads.
+    const settings = async () => {
+      const j = (await be.post('/api/get-app-settings')).json;
+      assert.deepEqual(Object.keys(j).sort(), ['openAtLogin', 'petBehavior']);
+      assert.equal(typeof j.petBehavior, 'object');
+      return j.openAtLogin;
+    };
+    assert.equal(await settings(), false);
     assert.deepEqual((await be.post('/api/set-open-at-login', { enabled: true })).json, { ok: true, openAtLogin: true });
     assert.ok(fs.existsSync(sb.autostartFile));
-    assert.deepEqual((await be.post('/api/get-app-settings')).json, { openAtLogin: true });
+    assert.equal(await settings(), true);
     assert.deepEqual((await be.post('/api/set-open-at-login', { enabled: false })).json, { ok: true, openAtLogin: false });
     assert.ok(!fs.existsSync(sb.autostartFile));
-    assert.deepEqual((await be.post('/api/get-app-settings')).json, { openAtLogin: false });
+    assert.equal(await settings(), false);
   });
 });
 
@@ -102,9 +109,13 @@ describe('panel', () => {
   });
 
   test('pet-moved accepts a rect; garbage is ignored', async () => {
-    assert.deepEqual((await be.get('/pet-moved?x=10&y=20&w=30&h=40')).json, { ok: true });
-    assert.deepEqual((await be.get('/pet-moved?x=a&y=b')).json, { ok: true });
-    assert.deepEqual((await be.get('/pet-moved?x=1&y=1&w=0&h=-5')).json, { ok: true });
+    // The reply also says whether the panel is open, so the pet knows if it is dragging it along.
+    for (const q of ['x=10&y=20&w=30&h=40', 'x=a&y=b', 'x=1&y=1&w=0&h=-5']) {
+      const j = (await be.get('/pet-moved?' + q)).json;
+      assert.deepEqual(Object.keys(j).sort(), ['ok', 'panelVisible']);
+      assert.equal(j.ok, true);
+      assert.equal(typeof j.panelVisible, 'boolean');
+    }
   });
 });
 

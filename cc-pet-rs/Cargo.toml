@@ -5,6 +5,7 @@ members = [
   "crates/sources",
   "crates/live",
   "crates/cleaner",
+  "crates/extensions",
   "crates/server",
   "crates/app",
 ]
@@ -18,6 +19,7 @@ cc-pet-core = { path = "crates/core" }
 cc-pet-sources = { path = "crates/sources" }
 cc-pet-live = { path = "crates/live" }
 cc-pet-cleaner = { path = "crates/cleaner" }
+cc-pet-extensions = { path = "crates/extensions" }
 cc-pet-server = { path = "crates/server" }
 
 serde = { version = "1", features = ["derive"] }

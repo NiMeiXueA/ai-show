@@ -77,7 +77,8 @@ Agent 停下来**等你确认**时，宠物切换到等待姿势，头顶弹出�
 
 - Windows 10 / 11
 - [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)（Windows 11 自带）
-- Rust 工具链（推荐，用于构建 Rust 版后端），或 Node.js ≥ 22.5（旧版 Node 后端，依赖内置的 `node:sqlite`）
+- Rust 工具链（构建后端 `cc-pet.exe`）
+- 可选：Node.js ≥ 22.5，仅用于运行测试（依赖内置的 `node:sqlite`）
 - 可选：[CC Switch](https://github.com/farion1231/cc-switch)，用于完整的用量统计和供应商切换
 
 ### 构建并启动
@@ -89,9 +90,7 @@ cargo build --release --manifest-path cc-pet-rs/Cargo.toml
 .\start-pet.bat
 ```
 
-`start-pet.bat` 会优先启动 `cc-pet-rs\target\release\cc-pet.exe`；找不到时回退到 Node 版后端（`node src/main/main.js`）。`npm start` 的行为相同，`npm run start:node` 强制使用 Node 版。
-
-> 磁盘清理和供应商切换只在 Rust 版后端里提供。
+`start-pet.bat` 启动 `cc-pet-rs\target\release\cc-pet.exe`，找不到时会提示先构建。也可以用 `npm run build` 构建、`npm start` 启动。
 
 ### Antigravity 额度
 
@@ -126,14 +125,13 @@ cc-pet-rs/            Rust 后端（cargo workspace）
   crates/server       HTTP / SSE 接口（axum），宠物状态
   crates/app          可执行程序 cc-pet.exe：启动宠物与面板进程、监听 CC Switch 库和 Antigravity 额度文件的变化、开机自启
 src/
-  main/               Node 版后端（旧版，保留做兼容和对照）
   renderer/panel.html 用量面板（由 panel-host.exe 通过 WebView2 承载）
   pet/cc-pet.ps1      桌面宠物本体（PowerShell + WPF）
   bin/                panel-host.exe（面板窗口与托盘图标）及 WebView2 依赖
-  scripts/            Antigravity 状态栏脚本
+  scripts/            Antigravity 状态栏脚本、Claude 权限 hook
 tests/
-  contract/           契约测试：只通过 HTTP / SSE / 文件系统观察后端，Node 版和 Rust 版共用
-  regression/         Rust 版回归测试
+  contract/           契约测试：只通过 HTTP / SSE / 文件系统观察后端
+  regression/         回归测试
 promo/                宣传片工程（见下文）
 docs/                 设计文档
 ```
@@ -143,11 +141,11 @@ docs/                 设计文档
 ## 测试
 
 ```powershell
-# 契约测试（默认测 Node 后端）
+# 契约测试（默认启动 cc-pet-rs/target 下最近编译的 cc-pet.exe，先 cargo build）
 npm run test:contract
 
-# 用同一套契约测试验证 Rust 后端
-$env:CC_PET_TARGET_CMD = '["cc-pet-rs/target/release/cc-pet.exe"]'; npm run test:contract
+# 回归测试
+node --test tests/regression/*.test.mjs
 
 # Rust 单元测试
 cargo test --manifest-path cc-pet-rs/Cargo.toml

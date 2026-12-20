@@ -431,6 +431,7 @@ fn stale_claude_quota(live: &LiveState, reason: &str) -> Option<Value> {
         format!("{} 天前", js_round(age_min as f64 / 1440.0) as i64)
     };
     let mut obj = last_ok.as_object()?.clone();
+    roll_over_reset_windows(&mut obj, now_ms());
     let base_summary = obj
         .get("summaryText")
         .and_then(|v| v.as_str())
@@ -441,6 +442,40 @@ fn stale_claude_quota(live: &LiveState, reason: &str) -> Option<Value> {
     obj.insert("fetchedAt".to_string(), json!(s.last_ok_at));
     obj.insert("summaryText".to_string(), Value::String(format!("{base_summary}（{age_text}）")));
     Some(Value::Object(obj))
+}
+
+// A window whose reset time has passed in an old snapshot has started over: show it as
+// 0% used (new window not started yet), instead of an "expired" snapshot.
+fn roll_over_reset_windows(obj: &mut serde_json::Map<String, Value>, now: i64) {
+    let Some(wins) = obj.get_mut("windows").and_then(|v| v.as_array_mut()) else {
+        return;
+    };
+    for w in wins.iter_mut() {
+        let Some(at) = w.get("resetsAt").and_then(|v| v.as_i64()) else { continue };
+        if at > now {
+            continue;
+        }
+        // The next window only starts on the next request, so its reset time is unknown.
+        w["usedPercent"] = json!(0.0);
+        w["resetsAt"] = Value::Null;
+    }
+    let first = wins.first().and_then(|w| w.get("usedPercent")).cloned();
+    if let Some(p) = first {
+        obj.insert("usedPercent".to_string(), p);
+    }
+}
+
+/// Keeps the Claude login and quota snapshot current without waiting for Claude Code to run:
+/// refreshes the OAuth access token shortly before it expires, then re-reads the quota.
+pub async fn keep_claude_quota_fresh(live: &LiveState) {
+    let Some(cred) = read_claude_credentials() else { return };
+    if cred.refresh_token.is_none() {
+        return;
+    }
+    if claude_token_expired(&cred, CLAUDE_TOKEN_EXPIRY_MARGIN_MS) {
+        refresh_claude_login(live).await;
+    }
+    let _ = fetch_claude_oauth_quota(live).await;
 }
 
 fn claude_token_expired(cred: &ClaudeCredentials, margin_ms: i64) -> bool {

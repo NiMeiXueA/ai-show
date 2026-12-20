@@ -271,8 +271,12 @@ describe('petState, DND, growth & behavior', () => {
       p = (await be.get('/pet-summary')).json;
       assert.equal(p.dnd.active, false);
 
-      // Fullscreen DND via qns=2
+      // QUNS_BUSY (2) is reported for hours on some machines with nothing fullscreen: no DND
       p = (await be.get('/pet-summary?qns=2')).json;
+      assert.equal(p.dnd.active, false);
+
+      // Fullscreen DND via qns=3 (QUNS_RUNNING_D3D_FULL_SCREEN)
+      p = (await be.get('/pet-summary?qns=3')).json;
       assert.equal(p.dnd.active, true);
       assert.equal(p.dnd.reason, 'fullscreen');
       p = (await be.get('/pet-summary?qns=5')).json;
