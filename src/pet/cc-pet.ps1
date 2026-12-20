@@ -616,7 +616,7 @@ public class PetEngine {
   // ---- internal ----
   double _t;
   DateTime _startledUntil, _lastStartleAt, _landSquashUntil, _dizzyUntil, _nextBlinkAt = DateTime.UtcNow.AddSeconds(5), _blinkEndAt;
-  double _eyeOx, _eyeOy, _bodyW = 56.0;
+  double _eyeOx, _eyeOy, _bodyW = 74.0;
   bool _ctApplied;
   System.Windows.Threading.DispatcherTimer _timer, _motion;
   System.Diagnostics.Stopwatch _sw = new System.Diagnostics.Stopwatch();
@@ -1023,13 +1023,13 @@ public class PetEngine {
       Show(Glasses, glassesOn);
 
       // Quota as hunger
-      double targetW = 56.0;
-      if (Hunger && !double.IsNaN(Satiety)) targetW = 47.0 + 16.0 * (Satiety / 100.0);
+      double targetW = 74.0;
+      if (Hunger && !double.IsNaN(Satiety)) targetW = 64.0 + 18.0 * (Satiety / 100.0);
       if (Math.Abs(targetW - _bodyW) > 0.05) {
         _bodyW += (targetW - _bodyW) * 0.08;
         Body.Width = _bodyW;
         System.Windows.Controls.Canvas.SetLeft(Body, 60.0 - _bodyW / 2.0);
-        double bw = 32.0 * (_bodyW / 56.0);
+        double bw = 58.0 * (_bodyW / 74.0);
         Belly.Width = bw;
         System.Windows.Controls.Canvas.SetLeft(Belly, 60.0 - bw / 2.0);
       }
@@ -1313,6 +1313,126 @@ try {
   $script:petDeskOk = $true
 } catch {}
 
+# Zero-dependency in-memory PCM WAV synthesizer for lightweight pet sound packs.
+$script:petAudioCs = @"
+using System;
+using System.IO;
+using System.Media;
+using System.Threading;
+
+public static class PetAudio {
+  private static readonly object _lock = new object();
+
+  private static byte[] BuildWav(string pack, string kind, int volume) {
+    const int sr = 22050;
+    double gain = Math.Max(0.0, Math.Min(1.0, volume / 100.0)) * 0.32;
+    double[] f1, f2, dur;
+    int wave = 0; // 0 = sine, 1 = soft square, 2 = glide sine
+
+    if (pack == "soft") {
+      wave = 0;
+      switch (kind) {
+        case "waiting": f1 = new[] { 784.0, 587.3 }; f2 = f1; dur = new[] { 0.11, 0.14 }; break;
+        case "done":    f1 = new[] { 523.3, 659.3, 784.0 }; f2 = f1; dur = new[] { 0.09, 0.09, 0.16 }; break;
+        case "petted":  f1 = new[] { 587.3, 880.0 }; f2 = f1; dur = new[] { 0.07, 0.11 }; break;
+        case "error":   f1 = new[] { 329.6, 261.6 }; f2 = f1; dur = new[] { 0.13, 0.18 }; break;
+        case "allow":   f1 = new[] { 784.0 }; f2 = f1; dur = new[] { 0.08 }; break;
+        case "deny":    f1 = new[] { 261.6 }; f2 = f1; dur = new[] { 0.10 }; break;
+        default:        f1 = new[] { 659.3 }; f2 = f1; dur = new[] { 0.09 }; break;
+      }
+    } else if (pack == "meow") {
+      wave = 2;
+      switch (kind) {
+        case "waiting": f1 = new[] { 540.0 }; f2 = new[] { 880.0 }; dur = new[] { 0.18 }; break;
+        case "done":    f1 = new[] { 620.0, 740.0 }; f2 = new[] { 980.0, 1140.0 }; dur = new[] { 0.11, 0.15 }; break;
+        case "petted":  f1 = new[] { 680.0, 900.0 }; f2 = new[] { 920.0, 760.0 }; dur = new[] { 0.09, 0.12 }; break;
+        case "error":   f1 = new[] { 620.0 }; f2 = new[] { 330.0 }; dur = new[] { 0.22 }; break;
+        case "allow":   f1 = new[] { 760.0 }; f2 = new[] { 1040.0 }; dur = new[] { 0.08 }; break;
+        case "deny":    f1 = new[] { 420.0 }; f2 = new[] { 290.0 }; dur = new[] { 0.11 }; break;
+        default:        f1 = new[] { 640.0 }; f2 = new[] { 860.0 }; dur = new[] { 0.12 }; break;
+      }
+    } else {
+      // retro 8-bit chiptune
+      wave = 1;
+      switch (kind) {
+        case "waiting": f1 = new[] { 659.3, 987.8 }; f2 = f1; dur = new[] { 0.09, 0.13 }; break;
+        case "done":    f1 = new[] { 523.3, 659.3, 784.0, 1046.5 }; f2 = f1; dur = new[] { 0.07, 0.07, 0.07, 0.16 }; break;
+        case "petted":  f1 = new[] { 784.0, 987.8 }; f2 = f1; dur = new[] { 0.06, 0.09 }; break;
+        case "error":   f1 = new[] { 440.0, 311.1 }; f2 = f1; dur = new[] { 0.12, 0.18 }; break;
+        case "allow":   f1 = new[] { 880.0 }; f2 = f1; dur = new[] { 0.07 }; break;
+        case "deny":    f1 = new[] { 293.7 }; f2 = f1; dur = new[] { 0.10 }; break;
+        default:        f1 = new[] { 659.3 }; f2 = f1; dur = new[] { 0.08 }; break;
+      }
+    }
+
+    int totalSamples = 0;
+    int gap = (int)(sr * 0.018);
+    for (int i = 0; i < dur.Length; i++) totalSamples += (int)(sr * dur[i]) + gap;
+
+    byte[] wav = new byte[44 + totalSamples * 2];
+    using (var ms = new MemoryStream(wav))
+    using (var bw = new BinaryWriter(ms)) {
+      bw.Write(new[] { 'R', 'I', 'F', 'F' });
+      bw.Write(36 + totalSamples * 2);
+      bw.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
+      bw.Write(16);
+      bw.Write((short)1);
+      bw.Write((short)1);
+      bw.Write(sr);
+      bw.Write(sr * 2);
+      bw.Write((short)2);
+      bw.Write((short)16);
+      bw.Write(new[] { 'd', 'a', 't', 'a' });
+      bw.Write(totalSamples * 2);
+
+      for (int n = 0; n < dur.Length; n++) {
+        int count = (int)(sr * dur[n]);
+        double phase = 0.0;
+        for (int i = 0; i < count; i++) {
+          double t = (double)i / count;
+          double freq = f1[n] + (f2[n] - f1[n]) * t;
+          phase += 2.0 * Math.PI * freq / sr;
+          double s = Math.Sin(phase);
+          if (wave == 1) {
+            // Softened square wave for pleasant chiptune tone
+            s = (s >= 0 ? 0.65 : -0.65) + 0.35 * s;
+          } else if (wave == 2) {
+            s = 0.78 * s + 0.22 * Math.Sin(phase * 2.0);
+          }
+          double env = 1.0;
+          if (t < 0.08) env = t / 0.08;
+          else if (t > 0.65) env = (1.0 - t) / 0.35;
+          short sample = (short)Math.Max(-32767, Math.Min(32767, s * env * gain * 32767.0));
+          bw.Write(sample);
+        }
+        for (int g = 0; g < gap; g++) bw.Write((short)0);
+      }
+    }
+    return wav;
+  }
+
+  public static void PlayAsync(string pack, string kind, int volume) {
+    if (volume <= 0) return;
+    ThreadPool.QueueUserWorkItem(_ => {
+      try {
+        byte[] wav = BuildWav(pack ?? "retro", kind ?? "waiting", volume);
+        lock (_lock) {
+          using (var ms = new MemoryStream(wav))
+          using (var sp = new SoundPlayer(ms)) {
+            sp.PlaySync();
+          }
+        }
+      } catch { }
+    });
+  }
+}
+"@
+$script:petAudioOk = $false
+try {
+  Add-Type -TypeDefinition $script:petAudioCs -ReferencedAssemblies @("System.dll") -ErrorAction Stop
+  $script:petAudioOk = $true
+} catch {}
+
 # Shared dark menu look (pet context menu + file-drop menu). The MenuItem template carries its own
 # submenu popup; without PART_Popup nested items (e.g. the DND submenu) never open.
 $menuChromeXaml = @"
@@ -1441,6 +1561,47 @@ $menuChromeXaml
                    TextWrapping="Wrap" TextAlignment="Center"/>
       </Border>
 
+      <!-- Direct Permission Approval Bubble (Claude Code PermissionRequest hook) -->
+      <Border x:Name="ApprovalBubble" Margin="0,0,0,5" CornerRadius="12" BorderThickness="1.5" Padding="11,8"
+              MinWidth="216" MaxWidth="272" HorizontalAlignment="Center" Background="#F20F172A" BorderBrush="#CCF59E0B"
+              Visibility="Collapsed">
+        <Border.Effect>
+          <DropShadowEffect Color="#F59E0B" BlurRadius="14" ShadowDepth="0" Opacity="0.38"/>
+        </Border.Effect>
+        <StackPanel>
+          <Grid Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Border CornerRadius="5" BorderThickness="1" Padding="6,1.5" Margin="0,0,7,0"
+                    Background="#48D97706" BorderBrush="#BBFBBF24" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="6" Height="6" Fill="#FBBF24" Margin="0,0,4.5,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ApprovalBadgeText" Text="Claude" Foreground="#FEF3C7" FontSize="10" FontWeight="Bold"/>
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="请求权限"
+                       Foreground="#FBBF24" FontSize="10.5" FontWeight="SemiBold"/>
+            <TextBlock x:Name="ApprovalQueueText" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0"
+                       Text="" Foreground="#94A3B8" FontSize="9.5" FontWeight="SemiBold" Visibility="Collapsed"/>
+          </Grid>
+          <TextBlock x:Name="ApprovalSummaryText" Text="" Foreground="#F8FAFC" FontSize="10.5" FontWeight="SemiBold"
+                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"/>
+          <TextBlock x:Name="ApprovalDetailText" Text="" Foreground="#94A3B8" FontSize="9.5" Margin="0,2,0,0"
+                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="28" Visibility="Collapsed"/>
+          <UniformGrid Columns="3" Margin="0,7,0,0">
+            <Button x:Name="BtnApproveAllow" Content="✓ 允许" Margin="0,0,4,0" Padding="4,4" FontSize="10.5" FontWeight="Bold"
+                    Foreground="#FFFFFF" Background="#16A34A" BorderThickness="0" Cursor="Hand"/>
+            <Button x:Name="BtnApproveDeny" Content="✕ 拒绝" Margin="2,0,2,0" Padding="4,4" FontSize="10.5" FontWeight="Bold"
+                    Foreground="#FFFFFF" Background="#DC2626" BorderThickness="0" Cursor="Hand"/>
+            <Button x:Name="BtnApproveDefer" Content="↗ 终端" Margin="4,0,0,0" Padding="4,4" FontSize="10.5" FontWeight="SemiBold"
+                    Foreground="#E2E8F0" Background="#334155" BorderThickness="0" Cursor="Hand"/>
+          </UniformGrid>
+        </StackPanel>
+      </Border>
+
       <!-- Preheat / Status / AI-Done Notice Bubble (styled to match QuotaCard / LiveConvCard) -->
       <Border x:Name="NoticeBubble" Margin="0,0,0,5" CornerRadius="12" BorderThickness="1.5" Padding="11,7"
               MinWidth="168" MaxWidth="260" HorizontalAlignment="Center" Background="#F20F172A" BorderBrush="#CC38BDF8"
@@ -1469,6 +1630,8 @@ $menuChromeXaml
           </Grid>
           <TextBlock x:Name="NoticeText" Text="" Foreground="#F1F5F9" FontSize="10.5" FontWeight="SemiBold"
                      TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" TextAlignment="Center"/>
+          <TextBlock x:Name="NoticeDetailText" Text="" Foreground="#CBD5E1" FontSize="10" Margin="0,3,0,0"
+                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42" Visibility="Collapsed"/>
         </StackPanel>
       </Border>
 
@@ -1489,142 +1652,159 @@ $menuChromeXaml
           </Image.RenderTransform>
         </Image>
 
-        <!-- Cute Cyber Cat Vector -->
+        <!-- Claude Clawd Vector Mascot -->
         <Canvas Width="120" Height="106" x:Name="CatCanvas">
 
-        <!-- Tail -->
-        <Path StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-              Data="M 84,84 C 102,82 108,64 96,56 C 90,52 87,58 92,63 C 96,67 93,76 82,78">
-          <Path.Stroke>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#38BDF8" Offset="0"/>
-              <GradientStop Color="#8B5CF6" Offset="1"/>
-            </LinearGradientBrush>
-          </Path.Stroke>
-        </Path>
-
-        <!-- Left Ear -->
+        <!-- Left Stubby Arm (reuses LeftEarRotate for droop/wave/startle) -->
         <Canvas x:Name="LeftEarGroup" Width="120" Height="106">
           <Canvas.RenderTransform>
-            <RotateTransform x:Name="LeftEarRotate" Angle="0" CenterX="36" CenterY="38"/>
+            <RotateTransform x:Name="LeftEarRotate" Angle="0" CenterX="25" CenterY="55"/>
           </Canvas.RenderTransform>
-          <Polygon Points="30,42 24,15 48,29" Stroke="#1E1B4B" StrokeThickness="2.2" StrokeLineJoin="Round">
-            <Polygon.Fill>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#38BDF8" Offset="0"/>
-                <GradientStop Color="#6366F1" Offset="1"/>
+          <Rectangle Canvas.Left="11" Canvas.Top="48" Width="16" Height="15" RadiusX="3" RadiusY="3"
+                     Stroke="#5A2618" StrokeThickness="1.3">
+            <Rectangle.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#E28465" Offset="0"/>
+                <GradientStop Color="#C96444" Offset="1"/>
               </LinearGradientBrush>
-            </Polygon.Fill>
-          </Polygon>
-          <Polygon Points="31,37 28,22 42,30" Fill="#FDA4AF" Opacity="0.85"/>
+            </Rectangle.Fill>
+          </Rectangle>
         </Canvas>
 
-        <!-- Right Ear -->
+        <!-- Right Stubby Arm (reuses RightEarRotate for droop/wave/startle) -->
         <Canvas x:Name="RightEarGroup" Width="120" Height="106">
           <Canvas.RenderTransform>
-            <RotateTransform x:Name="RightEarRotate" Angle="0" CenterX="84" CenterY="38"/>
+            <RotateTransform x:Name="RightEarRotate" Angle="0" CenterX="95" CenterY="55"/>
           </Canvas.RenderTransform>
-          <Polygon Points="90,42 96,15 72,29" Stroke="#1E1B4B" StrokeThickness="2.2" StrokeLineJoin="Round">
-            <Polygon.Fill>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#38BDF8" Offset="0"/>
-                <GradientStop Color="#6366F1" Offset="1"/>
+          <Rectangle Canvas.Left="93" Canvas.Top="48" Width="16" Height="15" RadiusX="3" RadiusY="3"
+                     Stroke="#5A2618" StrokeThickness="1.3">
+            <Rectangle.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#E28465" Offset="0"/>
+                <GradientStop Color="#C96444" Offset="1"/>
               </LinearGradientBrush>
-            </Polygon.Fill>
-          </Polygon>
-          <Polygon Points="89,37 92,22 78,30" Fill="#FDA4AF" Opacity="0.85"/>
+            </Rectangle.Fill>
+          </Rectangle>
         </Canvas>
 
-        <!-- Body -->
-        <Ellipse x:Name="BodyEllipse" Canvas.Left="32" Canvas.Top="54" Width="56" Height="46" Stroke="#1E1B4B" StrokeThickness="2.2">
-          <Ellipse.Fill>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#38BDF8" Offset="0"/>
-              <GradientStop Color="#6366F1" Offset="0.55"/>
-              <GradientStop Color="#8B5CF6" Offset="1"/>
+        <!-- Four Stubby Pixel Legs (left pair + right pair) -->
+        <Canvas x:Name="LeftPaw" Width="120" Height="106">
+          <Canvas.RenderTransform>
+            <TranslateTransform x:Name="LeftPawTrans" Y="0"/>
+          </Canvas.RenderTransform>
+          <Rectangle Canvas.Left="30" Canvas.Top="74" Width="10" Height="19" RadiusX="2.5" RadiusY="2.5"
+                     Stroke="#5A2618" StrokeThickness="1.2">
+            <Rectangle.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#CC6848" Offset="0"/>
+                <GradientStop Color="#B34F31" Offset="1"/>
+              </LinearGradientBrush>
+            </Rectangle.Fill>
+          </Rectangle>
+          <Rectangle Canvas.Left="43" Canvas.Top="74" Width="10" Height="19" RadiusX="2.5" RadiusY="2.5"
+                     Stroke="#5A2618" StrokeThickness="1.2">
+            <Rectangle.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#CC6848" Offset="0"/>
+                <GradientStop Color="#B34F31" Offset="1"/>
+              </LinearGradientBrush>
+            </Rectangle.Fill>
+          </Rectangle>
+        </Canvas>
+
+        <Canvas x:Name="RightPaw" Width="120" Height="106">
+          <Canvas.RenderTransform>
+            <TranslateTransform x:Name="RightPawTrans" Y="0"/>
+          </Canvas.RenderTransform>
+          <Rectangle Canvas.Left="67" Canvas.Top="74" Width="10" Height="19" RadiusX="2.5" RadiusY="2.5"
+                     Stroke="#5A2618" StrokeThickness="1.2">
+            <Rectangle.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#CC6848" Offset="0"/>
+                <GradientStop Color="#B34F31" Offset="1"/>
+              </LinearGradientBrush>
+            </Rectangle.Fill>
+          </Rectangle>
+          <Rectangle Canvas.Left="80" Canvas.Top="74" Width="10" Height="19" RadiusX="2.5" RadiusY="2.5"
+                     Stroke="#5A2618" StrokeThickness="1.2">
+            <Rectangle.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#CC6848" Offset="0"/>
+                <GradientStop Color="#B34F31" Offset="1"/>
+              </LinearGradientBrush>
+            </Rectangle.Fill>
+          </Rectangle>
+        </Canvas>
+
+        <!-- Main Blocky Terracotta Body -->
+        <Rectangle x:Name="BodyEllipse" Canvas.Left="23" Canvas.Top="31" Width="74" Height="47"
+                   RadiusX="6" RadiusY="6" Stroke="#5A2618" StrokeThickness="1.3">
+          <Rectangle.Fill>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#E68C6E" Offset="0"/>
+              <GradientStop Color="#D97757" Offset="0.45"/>
+              <GradientStop Color="#C45D3D" Offset="1"/>
             </LinearGradientBrush>
-          </Ellipse.Fill>
-        </Ellipse>
-        <Ellipse x:Name="BellyEllipse" Canvas.Left="44" Canvas.Top="66" Width="32" Height="28" Fill="#E0F2FE" Opacity="0.92"/>
+          </Rectangle.Fill>
+        </Rectangle>
+        <!-- Top Pixel Highlight -->
+        <Rectangle x:Name="BellyEllipse" Canvas.Left="31" Canvas.Top="35" Width="58" Height="5"
+                   RadiusX="2.5" RadiusY="2.5" Fill="#F7C4B2" Opacity="0.48"/>
 
-        <!-- Head -->
-        <Ellipse Canvas.Left="28" Canvas.Top="21" Width="64" Height="52" Stroke="#1E1B4B" StrokeThickness="2.2">
-          <Ellipse.Fill>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#38BDF8" Offset="0"/>
-              <GradientStop Color="#6366F1" Offset="0.6"/>
-              <GradientStop Color="#8B5CF6" Offset="1"/>
-            </LinearGradientBrush>
-          </Ellipse.Fill>
-        </Ellipse>
+        <!-- Claude Sparkle Status Indicator (changes color with quota / waiting / error) -->
+        <Path x:Name="ForeheadGem" Canvas.Left="53" Canvas.Top="13"
+              Data="M 7,0 L 8.9,5.1 L 14,7 L 8.9,8.9 L 7,14 L 5.1,8.9 L 0,7 L 5.1,5.1 Z"
+              Fill="#F59E0B" Stroke="#5A2618" StrokeThickness="0.9" StrokeLineJoin="Round"/>
 
-        <!-- Forehead Gem -->
-        <Rectangle x:Name="ForeheadGem" Canvas.Left="52" Canvas.Top="26" Width="16" Height="5" RadiusX="2.5" RadiusY="2.5" Fill="#22D3EE"/>
-
-        <!-- Eyes -->
+        <!-- Classic Rectangular Pixel Eyes -->
         <Canvas x:Name="LeftEyeGroup" Canvas.Left="40.5" Canvas.Top="40.5" Width="11" Height="13">
           <Canvas.RenderTransform>
             <ScaleTransform x:Name="LeftEyeScale" ScaleX="1" ScaleY="1" CenterX="5.5" CenterY="6.5"/>
           </Canvas.RenderTransform>
-          <Ellipse x:Name="LeftEye" Width="11" Height="13" Fill="#0F172A"/>
-          <Ellipse Canvas.Left="1.5" Canvas.Top="2" Width="4.2" Height="4.2" Fill="#FFFFFF"/>
-          <Ellipse Canvas.Left="6" Canvas.Top="7" Width="2" Height="2" Fill="#38BDF8"/>
+          <Rectangle x:Name="LeftEye" Canvas.Left="1.5" Canvas.Top="0" Width="8" Height="13" RadiusX="2" RadiusY="2" Fill="#1E1410"/>
+          <Rectangle Canvas.Left="3" Canvas.Top="2" Width="2.5" Height="2.5" RadiusX="0.6" RadiusY="0.6" Fill="#FFF7F2" Opacity="0.9"/>
         </Canvas>
-        <TextBlock x:Name="LeftEyeX" Canvas.Left="39" Canvas.Top="35" Text="×" Foreground="#0F172A" FontSize="17" FontWeight="Bold" Visibility="Collapsed"/>
+        <TextBlock x:Name="LeftEyeX" Canvas.Left="39.5" Canvas.Top="35" Text="×" Foreground="#1E1410" FontSize="17" FontWeight="Bold" Visibility="Collapsed"/>
 
         <Canvas x:Name="RightEyeGroup" Canvas.Left="68.5" Canvas.Top="40.5" Width="11" Height="13">
           <Canvas.RenderTransform>
             <ScaleTransform x:Name="RightEyeScale" ScaleX="1" ScaleY="1" CenterX="5.5" CenterY="6.5"/>
           </Canvas.RenderTransform>
-          <Ellipse x:Name="RightEye" Width="11" Height="13" Fill="#0F172A"/>
-          <Ellipse Canvas.Left="1.5" Canvas.Top="2" Width="4.2" Height="4.2" Fill="#FFFFFF"/>
-          <Ellipse Canvas.Left="6" Canvas.Top="7" Width="2" Height="2" Fill="#38BDF8"/>
+          <Rectangle x:Name="RightEye" Canvas.Left="1.5" Canvas.Top="0" Width="8" Height="13" RadiusX="2" RadiusY="2" Fill="#1E1410"/>
+          <Rectangle Canvas.Left="3" Canvas.Top="2" Width="2.5" Height="2.5" RadiusX="0.6" RadiusY="0.6" Fill="#FFF7F2" Opacity="0.9"/>
         </Canvas>
-        <TextBlock x:Name="RightEyeX" Canvas.Left="67" Canvas.Top="35" Text="×" Foreground="#0F172A" FontSize="17" FontWeight="Bold" Visibility="Collapsed"/>
+        <TextBlock x:Name="RightEyeX" Canvas.Left="67.5" Canvas.Top="35" Text="×" Foreground="#1E1410" FontSize="17" FontWeight="Bold" Visibility="Collapsed"/>
 
-        <!-- Blush -->
-        <Ellipse Canvas.Left="31.5" Canvas.Top="50.5" Width="9" Height="5" Fill="#FDA4AF" Opacity="0.65"/>
-        <Ellipse Canvas.Left="79.5" Canvas.Top="50.5" Width="9" Height="5" Fill="#FDA4AF" Opacity="0.65"/>
+        <!-- Soft Warm Blush -->
+        <Rectangle Canvas.Left="32" Canvas.Top="55.5" Width="8.5" Height="4" RadiusX="2" RadiusY="2" Fill="#FFAD99" Opacity="0.72"/>
+        <Rectangle Canvas.Left="79.5" Canvas.Top="55.5" Width="8.5" Height="4" RadiusX="2" RadiusY="2" Fill="#FFAD99" Opacity="0.72"/>
 
         <!-- Sweat Drop (worried mood) -->
-        <Path x:Name="SweatDrop" Canvas.Left="84" Canvas.Top="33" Data="M 4,0 C 4,0 8,6 8,9 A 4,4 0 1 1 0,9 C 0,6 4,0 4,0 Z"
+        <Path x:Name="SweatDrop" Canvas.Left="86" Canvas.Top="33" Data="M 4,0 C 4,0 8,6 8,9 A 4,4 0 1 1 0,9 C 0,6 4,0 4,0 Z"
               Fill="#38BDF8" Stroke="#0284C7" StrokeThickness="1" Visibility="Collapsed"/>
 
         <!-- Focus glasses (coding / terminal in front) -->
         <Canvas x:Name="Glasses" Width="120" Height="106" Visibility="Collapsed" IsHitTestVisible="False">
-          <Ellipse Canvas.Left="36.5" Canvas.Top="38.5" Width="19" Height="17" Stroke="#0F172A" StrokeThickness="1.7" Fill="#2238BDF8"/>
-          <Ellipse Canvas.Left="64.5" Canvas.Top="38.5" Width="19" Height="17" Stroke="#0F172A" StrokeThickness="1.7" Fill="#2238BDF8"/>
-          <Line X1="55.5" Y1="45" X2="64.5" Y2="45" Stroke="#0F172A" StrokeThickness="1.7"/>
+          <Rectangle Canvas.Left="36.5" Canvas.Top="38.5" Width="19" Height="17" RadiusX="4" RadiusY="4" Stroke="#2D1610" StrokeThickness="1.3" Fill="#26FFF7ED"/>
+          <Rectangle Canvas.Left="64.5" Canvas.Top="38.5" Width="19" Height="17" RadiusX="4" RadiusY="4" Stroke="#2D1610" StrokeThickness="1.3" Fill="#26FFF7ED"/>
+          <Line X1="55.5" Y1="46" X2="64.5" Y2="46" Stroke="#2D1610" StrokeThickness="1.3"/>
         </Canvas>
 
-        <!-- Nose & Smile -->
-        <Polygon Points="58,51 62,51 60,53.5" Fill="#F472B6"/>
-        <Path x:Name="SmileMouth" Stroke="#0F172A" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-              Data="M 54,55 Q 57,58 60,54.5 Q 63,58 66,55"/>
-        <Ellipse x:Name="YawnMouth" Canvas.Left="56" Canvas.Top="54" Width="8" Height="7" Fill="#7F1D1D" Stroke="#0F172A" StrokeThickness="1.2" Visibility="Collapsed"/>
-
-        <!-- Paws -->
-        <Ellipse x:Name="LeftPaw" Canvas.Left="36" Canvas.Top="90" Width="14" Height="10" Fill="#E0F2FE" Stroke="#1E1B4B" StrokeThickness="1.8">
-          <Ellipse.RenderTransform>
-            <TranslateTransform x:Name="LeftPawTrans" Y="0"/>
-          </Ellipse.RenderTransform>
-        </Ellipse>
-        <Ellipse x:Name="RightPaw" Canvas.Left="70" Canvas.Top="90" Width="14" Height="10" Fill="#E0F2FE" Stroke="#1E1B4B" StrokeThickness="1.8">
-          <Ellipse.RenderTransform>
-            <TranslateTransform x:Name="RightPawTrans" Y="0"/>
-          </Ellipse.RenderTransform>
-        </Ellipse>
+        <!-- Minimal Smile & Yawn -->
+        <Path x:Name="SmileMouth" Stroke="#2D1610" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              Data="M 56,60 Q 60,63 64,60"/>
+        <Ellipse x:Name="YawnMouth" Canvas.Left="56.5" Canvas.Top="58" Width="7" Height="6.5" Fill="#6B2118" Stroke="#5A2618" StrokeThickness="1.0" Visibility="Collapsed"/>
 
         <!-- State Overlays -->
         <Border x:Name="WaitBadge" Canvas.Left="51" Canvas.Top="-2" Width="18" Height="18" CornerRadius="9"
                 Background="#F59E0B" BorderBrush="#FEF3C7" BorderThickness="1.5" Visibility="Collapsed">
           <TextBlock Text="!" Foreground="#0F172A" FontSize="12" FontWeight="ExtraBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
-        <TextBlock x:Name="SleepZzz" Canvas.Left="78" Canvas.Top="4" Text="Zzz" Foreground="#93C5FD" FontSize="12" FontWeight="Bold" Visibility="Collapsed"/>
-        <TextBlock x:Name="Sparkles" Canvas.Left="16" Canvas.Top="2" Text="✦      ✧" Foreground="#FDE047" FontSize="13" FontWeight="Bold" Visibility="Collapsed"/>
+        <TextBlock x:Name="SleepZzz" Canvas.Left="82" Canvas.Top="6" Text="Zzz" Foreground="#FDE68A" FontSize="12" FontWeight="Bold" Visibility="Collapsed"/>
+        <TextBlock x:Name="Sparkles" Canvas.Left="16" Canvas.Top="4" Text="✦      ✧" Foreground="#FDE047" FontSize="13" FontWeight="Bold" Visibility="Collapsed"/>
         <TextBlock x:Name="PettedHearts" Canvas.Left="36" Canvas.Top="0" Text="♥   ♥" Foreground="#FB7185" FontSize="14" FontWeight="Bold" Visibility="Collapsed"/>
         <TextBlock x:Name="EmptyBowl" Canvas.Left="52" Canvas.Top="86" Text="🥣" FontSize="14" Visibility="Collapsed"/>
-        <TextBlock x:Name="DndMoon" Canvas.Left="96" Canvas.Top="86" Text="🌙" FontSize="12" Visibility="Collapsed"/>
+        <TextBlock x:Name="DndMoon" Canvas.Left="96" Canvas.Top="84" Text="🌙" FontSize="12" Visibility="Collapsed"/>
       </Canvas>
 
         <!-- Activity / mood icon (shown for both the vector cat and custom photos) -->
@@ -1813,6 +1993,14 @@ $conv2App = $window.FindName("Conv2App")
 $conv2Text = $window.FindName("Conv2Text")
 $conv2Context = $window.FindName("Conv2Context")
 $noticeBubble = $window.FindName("NoticeBubble")
+$approvalBubble = $window.FindName("ApprovalBubble")
+$approvalBadgeText = $window.FindName("ApprovalBadgeText")
+$approvalQueueText = $window.FindName("ApprovalQueueText")
+$approvalSummaryText = $window.FindName("ApprovalSummaryText")
+$approvalDetailText = $window.FindName("ApprovalDetailText")
+$btnApproveAllow = $window.FindName("BtnApproveAllow")
+$btnApproveDeny = $window.FindName("BtnApproveDeny")
+$btnApproveDefer = $window.FindName("BtnApproveDefer")
 $noticeGlow = $window.FindName("NoticeGlow")
 $noticeHeader = $window.FindName("NoticeHeader")
 $noticeBadge = $window.FindName("NoticeBadge")
@@ -1821,6 +2009,7 @@ $noticeBadgeText = $window.FindName("NoticeBadgeText")
 $noticeStatusText = $window.FindName("NoticeStatusText")
 $noticeMetaText = $window.FindName("NoticeMetaText")
 $noticeText = $window.FindName("NoticeText")
+$noticeDetailText = $window.FindName("NoticeDetailText")
 $cleanupBubble = $window.FindName("CleanupBubble")
 $cleanupBubbleText = $window.FindName("CleanupBubbleText")
 $script:lastNoticeId = ""
@@ -1863,6 +2052,64 @@ $script:petState = "idle"
 $script:prevPetState = "idle"
 $script:petMood = ""
 $script:dndActive = $false
+$script:soundEnabled = $false
+$script:soundPack = "retro"
+$script:soundVolume = 70
+$script:soundOnWaiting = $true
+$script:soundOnDone = $true
+$script:soundOnPet = $true
+$script:soundOnError = $true
+$script:lastSoundAt = [DateTime]::MinValue
+$script:speechSynth = $null
+$script:speechInitTried = $false
+
+function Play-PetSound([string]$kind) {
+  if (-not $script:soundEnabled) { return }
+  if ($script:dndActive -or $script:quietFullscreen) { return }
+  $allowed = switch ($kind) {
+    "waiting" { $script:soundOnWaiting }
+    "allow"   { $script:soundOnWaiting }
+    "deny"    { $script:soundOnWaiting }
+    "done"    { $script:soundOnDone }
+    "petted"  { $script:soundOnPet }
+    "error"   { $script:soundOnError }
+    default   { $true }
+  }
+  if (-not $allowed) { return }
+  $now = [DateTime]::UtcNow
+  if (($now - $script:lastSoundAt).TotalMilliseconds -lt 280) { return }
+  $script:lastSoundAt = $now
+
+  if ($script:soundPack -eq "voice") {
+    try {
+      if (-not $script:speechInitTried) {
+        $script:speechInitTried = $true
+        Add-Type -AssemblyName System.Speech -ErrorAction Stop
+        $script:speechSynth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+      }
+      if ($null -ne $script:speechSynth) {
+        $script:speechSynth.Volume = [Math]::Max(0, [Math]::Min(100, [int]$script:soundVolume))
+        $phrase = switch ($kind) {
+          "waiting" { "等你确认" }
+          "done"    { "任务完成" }
+          "petted"  { "喵" }
+          "error"   { "出错了" }
+          "allow"   { "已允许" }
+          "deny"    { "已拒绝" }
+          default   { "" }
+        }
+        if ($phrase) {
+          $script:speechSynth.SpeakAsyncCancelAll()
+          $null = $script:speechSynth.SpeakAsync($phrase)
+          return
+        }
+      }
+    } catch {}
+  }
+  if ($script:petAudioOk) {
+    [PetAudio]::PlayAsync($script:soundPack, $kind, [int]$script:soundVolume)
+  }
+}
 $script:pettedUntil = [DateTime]::MinValue
 $script:stretchUntil = [DateTime]::MinValue
 $script:doneJumpUntil = [DateTime]::MinValue
@@ -2139,6 +2386,7 @@ $window.FindName("MenuQuitApp").Add_Click({ Invoke-BridgeSimple "quit-app" })
 function Trigger-Petted {
   $script:pettedUntil = [DateTime]::UtcNow.AddMilliseconds(1500)
   Sync-Engine
+  Play-PetSound "petted"
   Invoke-BridgeSimple "pet-event?kind=petted"
 }
 
@@ -2500,6 +2748,7 @@ function Hide-NoticeBubble {
   if ($null -ne $script:noticeFadeTimer) { $script:noticeFadeTimer.Stop(); $script:noticeFadeTimer = $null }
   $noticeBubble.Visibility = [System.Windows.Visibility]::Collapsed
   $noticeBubble.Opacity = 1.0
+  $script:waitBubbleShown = $false
 }
 
 $script:noticeAction = $null
@@ -2531,7 +2780,8 @@ function Show-NoticeBubble(
   [string]$Harness = "",
   [string]$Badge = "",
   [string]$Status = "",
-  [string]$Meta = ""
+  [string]$Meta = "",
+  [string]$Detail = ""
 ) {
   Hide-NoticeBubble
   $script:noticeAction = $onClick
@@ -2550,18 +2800,30 @@ function Show-NoticeBubble(
       $noticeMetaText.Text = ""
       $noticeMetaText.Visibility = [System.Windows.Visibility]::Collapsed
     }
+    $hasDetail = -not [string]::IsNullOrWhiteSpace($Detail)
     if (-not [string]::IsNullOrWhiteSpace($text)) {
       $noticeText.Text = $text
       $noticeText.Margin = [System.Windows.Thickness]::new(0, 5, 0, 0)
       $noticeText.TextAlignment = [System.Windows.TextAlignment]::Left
-      $noticeText.Foreground = $brushConverter.ConvertFromString("#CBD5E1")
-      $noticeText.FontWeight = [System.Windows.FontWeights]::Normal
+      # With a detail line underneath, the text is a title: brighter and bold.
+      $noticeText.Foreground = $brushConverter.ConvertFromString($(if ($hasDetail) { "#F1F5F9" } else { "#CBD5E1" }))
+      $noticeText.FontWeight = if ($hasDetail) { [System.Windows.FontWeights]::SemiBold } else { [System.Windows.FontWeights]::Normal }
       $noticeText.Visibility = [System.Windows.Visibility]::Visible
     } else {
       $noticeText.Text = ""
       $noticeText.Visibility = [System.Windows.Visibility]::Collapsed
     }
+    if ($hasDetail) {
+      $noticeDetailText.Text = $Detail
+      $noticeDetailText.Margin = [System.Windows.Thickness]::new(0, $(if ($noticeText.Visibility -eq [System.Windows.Visibility]::Visible) { 3 } else { 5 }), 0, 0)
+      $noticeDetailText.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+      $noticeDetailText.Text = ""
+      $noticeDetailText.Visibility = [System.Windows.Visibility]::Collapsed
+    }
   } else {
+    $noticeDetailText.Text = ""
+    $noticeDetailText.Visibility = [System.Windows.Visibility]::Collapsed
     $noticeHeader.Visibility = [System.Windows.Visibility]::Collapsed
     $noticeText.Text = $text
     $noticeText.Margin = [System.Windows.Thickness]::new(0)
@@ -2574,6 +2836,8 @@ function Show-NoticeBubble(
   $noticeBubble.Opacity = 1.0
   $noticeBubble.Visibility = [System.Windows.Visibility]::Visible
 
+  # seconds <= 0: stay up until the caller hides it or the user clicks it away.
+  if ($seconds -le 0) { return }
   $t = New-Object System.Windows.Threading.DispatcherTimer
   $t.Interval = [TimeSpan]::FromSeconds($seconds)
   $t.Add_Tick({
@@ -2611,6 +2875,122 @@ $noticeBubble.Add_MouseRightButtonUp({
   $script:noticeAction = $null
   Hide-NoticeBubble
 })
+
+# ---- Bubble while an agent waits for the person's answer ----
+# Shown once per waiting episode (conversation + start of its waiting phase) and kept up until the
+# wait ends; a click jumps to the conversation, a right-click dismisses it for this episode. Quiet
+# times (do-not-disturb, pet hidden, fullscreen app) only postpone it: if the agent is still waiting
+# afterwards, the bubble appears then.
+$script:waitBubbleKey = ""
+$script:waitBubbleShown = $false
+$script:waitBubbleApp = ""
+$script:waitBubbleEntry = ""
+function Update-WaitingBubble($conv) {
+  $waiting = ($null -ne $conv) -and [bool]$conv.isWaitingAnswer
+  if (-not $waiting) {
+    if ($script:waitBubbleShown) { Hide-NoticeBubble }
+    $script:waitBubbleKey = ""
+    return
+  }
+  $appId = [string]$conv.appId
+  $key = "$appId|$([string]$conv.id)|$([string]$conv.phaseSince)"
+  if ($key -eq $script:waitBubbleKey) { return }
+  if ($script:dndActive -or $script:isPetHidden -or $script:quietFullscreen) { return }
+  $script:waitBubbleKey = $key
+
+  $label = if ($conv.appLabel -and ([string]$conv.appLabel).Trim()) {
+    ([string]$conv.appLabel).Trim()
+  } else {
+    switch ($appId) {
+      "agy"            { "Antigravity" }
+      "codex"          { "Codex" }
+      "claude"         { "Claude" }
+      "claude-desktop" { "Claude Desktop" }
+      default          { if ($appId) { $appId } else { "AI" } }
+    }
+  }
+  $text = if ($conv.questionText -and ([string]$conv.questionText).Trim()) { [string]$conv.questionText } else { [string]$conv.title }
+  $text = ($text -replace '\s+', ' ').Trim()
+  if ([string]::IsNullOrEmpty($text) -or $text -eq "任务") { $text = "需要你确认一下" }
+  if ($text.Length -gt 44) { $text = $text.Substring(0, 43) + "…" }
+
+  $script:waitBubbleApp = $appId
+  $script:waitBubbleEntry = [string]$conv.entrypoint
+  $jump = {
+    Focus-TargetApp $script:waitBubbleApp $script:waitBubbleEntry
+    Invoke-BridgeSimple "pet-event?kind=waitingJump"
+  }
+  Show-NoticeBubble -text $text -onClick $jump -seconds 0 -Harness $appId -Badge $label -Status "等你确认"
+  $noticeStatusText.Foreground = $brushConverter.ConvertFromString("#FBBF24")
+  $script:waitBubbleShown = $true
+  Play-PetSound "waiting"
+}
+
+# ---- Direct Allow / Deny Approval Bubble ----
+$script:currentApprovalId = ""
+$script:currentApprovalApp = "claude"
+$script:lastApprovalSoundId = ""
+
+function Send-ApprovalDecision([string]$decision) {
+  $id = $script:currentApprovalId
+  if ([string]::IsNullOrEmpty($id)) { return }
+  $app = $script:currentApprovalApp
+  $script:currentApprovalId = ""
+  $approvalBubble.Visibility = [System.Windows.Visibility]::Collapsed
+  if ($decision -eq "allow") { Play-PetSound "allow" }
+  elseif ($decision -eq "deny") { Play-PetSound "deny" }
+  $encId = [Uri]::EscapeDataString($id)
+  Invoke-BridgeSimple "approval-decide?id=$encId&decision=$decision"
+  if ($decision -eq "defer" -and $app) {
+    Focus-TargetApp $app ""
+  }
+  Update-PetSummary
+}
+
+$btnApproveAllow.Add_Click({ Send-ApprovalDecision "allow" })
+$btnApproveDeny.Add_Click({ Send-ApprovalDecision "deny" })
+$btnApproveDefer.Add_Click({ Send-ApprovalDecision "defer" })
+
+function Update-ApprovalBubble($approvals) {
+  if ($null -eq $approvals -or $approvals.Count -eq 0) {
+    $script:currentApprovalId = ""
+    if ($approvalBubble.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+      $approvalBubble.Visibility = [System.Windows.Visibility]::Collapsed
+    }
+    return
+  }
+  if ($script:isPetHidden) {
+    $approvalBubble.Visibility = [System.Windows.Visibility]::Collapsed
+    return
+  }
+  $item = $approvals[0]
+  $id = [string]$item.id
+  $script:currentApprovalId = $id
+  $script:currentApprovalApp = if ($item.appId) { [string]$item.appId } else { "claude" }
+  $approvalBadgeText.Text = if ($item.appLabel) { [string]$item.appLabel } else { "Claude" }
+  $approvalSummaryText.Text = if ($item.summary) { [string]$item.summary } else { "请求工具权限" }
+  $det = if ($item.detail) { ([string]$item.detail).Trim() } else { "" }
+  if ($det -and $det -ne $approvalSummaryText.Text) {
+    $approvalDetailText.Text = $det
+    $approvalDetailText.Visibility = [System.Windows.Visibility]::Visible
+  } else {
+    $approvalDetailText.Text = ""
+    $approvalDetailText.Visibility = [System.Windows.Visibility]::Collapsed
+  }
+  if ($approvals.Count -gt 1) {
+    $approvalQueueText.Text = "1/$($approvals.Count)"
+    $approvalQueueText.Visibility = [System.Windows.Visibility]::Visible
+  } else {
+    $approvalQueueText.Text = ""
+    $approvalQueueText.Visibility = [System.Windows.Visibility]::Collapsed
+  }
+  if ($script:waitBubbleShown) { Hide-NoticeBubble }
+  $approvalBubble.Visibility = [System.Windows.Visibility]::Visible
+  if ($id -ne $script:lastApprovalSoundId) {
+    $script:lastApprovalSoundId = $id
+    Play-PetSound "waiting"
+  }
+}
 
 $cleanupBubble.Add_MouseLeftButtonDown({
   param($s, $e)
@@ -2693,11 +3073,24 @@ function Apply-PetSummary([string]$json, [switch]$Force) {
         $script:clickThrough = $ct
         Update-ClickThroughMenu
       }
+      if ($null -ne $d.petBehavior.sound) {
+        $snd = $d.petBehavior.sound
+        $script:soundEnabled = [bool]$snd.enabled
+        $script:soundPack = if ($snd.pack) { [string]$snd.pack } else { "retro" }
+        $script:soundVolume = if ($null -ne $snd.volume) { [int]$snd.volume } else { 70 }
+        $script:soundOnWaiting = if ($null -ne $snd.onWaiting) { [bool]$snd.onWaiting } else { $true }
+        $script:soundOnDone = if ($null -ne $snd.onDone) { [bool]$snd.onDone } else { $true }
+        $script:soundOnPet = if ($null -ne $snd.onPet) { [bool]$snd.onPet } else { $true }
+        $script:soundOnError = if ($null -ne $snd.onError) { [bool]$snd.onError } else { $true }
+      }
     }
     if ($d.petState) {
       $newState = [string]$d.petState
       if ($script:prevPetState -eq "sleeping" -and $newState -eq "idle") {
         $script:stretchUntil = [DateTime]::UtcNow.AddMilliseconds(600)
+      }
+      if ($newState -eq "error" -and $script:prevPetState -ne "error") {
+        Play-PetSound "error"
       }
       # Custom pets pick their frames (and transition clips) in the per-frame action resolver.
       if ($newState -ne $script:petState) { $script:petState = $newState }
@@ -2705,6 +3098,7 @@ function Apply-PetSummary([string]$json, [switch]$Force) {
     }
     $script:petMood = if ($d.petMood) { [string]$d.petMood } else { "" }
     $script:dndActive = ($null -ne $d.dnd -and [bool]$d.dnd.active)
+    Update-ApprovalBubble $d.pendingApprovals
 
     if ($null -ne $d.doneEvent -and $d.doneEvent.id -and ([string]$d.doneEvent.id -ne $script:lastDoneId)) {
       $doneId = [string]$d.doneEvent.id
@@ -2726,6 +3120,7 @@ function Apply-PetSummary([string]$json, [switch]$Force) {
         $doneTitle = if ($d.doneEvent.title) { ([string]$d.doneEvent.title).Trim() } else { "" }
         if ($doneTitle -eq "任务") { $doneTitle = "" }
         if ($doneTitle.Length -gt 18) { $doneTitle = $doneTitle.Substring(0, 17) + "…" }
+        $doneSummary = if ($d.doneEvent.summary) { ([string]$d.doneEvent.summary).Trim() } else { "" }
         $durText = ""
         if ($null -ne $d.doneEvent.durationMs -and [long]$d.doneEvent.durationMs -ge 2000) {
           $sec = [int][Math]::Round([double]$d.doneEvent.durationMs / 1000.0)
@@ -2740,7 +3135,9 @@ function Apply-PetSummary([string]$json, [switch]$Force) {
         $script:doneClickAppId = $doneAppId
         $script:doneClickEntry = if ($d.doneEvent.entrypoint) { [string]$d.doneEvent.entrypoint } else { "" }
         $clickAct = if ($script:doneClickAppId) { { Focus-TargetApp $script:doneClickAppId $script:doneClickEntry } } else { $null }
-        Show-NoticeBubble -text $doneTitle -onClick $clickAct -seconds 6.5 -Harness $doneAppId -Badge $doneLabel -Status "回答完成" -Meta $durText
+        $doneSeconds = if ($doneSummary) { 8.5 } else { 6.5 }
+        Show-NoticeBubble -text $doneTitle -onClick $clickAct -seconds $doneSeconds -Harness $doneAppId -Badge $doneLabel -Status "回答完成" -Meta $durText -Detail $doneSummary
+        Play-PetSound "done"
       }
     }
 
@@ -2813,6 +3210,7 @@ function Apply-PetSummary([string]$json, [switch]$Force) {
       $script:conv1Entry = [string]$c1.entrypoint
       $isWait = [bool]$c1.isWaitingAnswer
       $script:isConvWaiting = $isWait
+      Update-WaitingBubble $c1
       Apply-ConvCardTheme $script:conv1AppId
 
       $c1St = Get-HarnessStyle $script:conv1AppId
@@ -2879,6 +3277,7 @@ function Apply-PetSummary([string]$json, [switch]$Force) {
       $script:conv1AppId = ""
       $script:conv2AppId = ""
       $script:isConvWaiting = $false
+      Update-WaitingBubble $null
       Apply-ConvCardTheme $quotaHarness
       $convDot.Fill = $inactiveDotBrush
       $convAskBadge.Visibility = [System.Windows.Visibility]::Collapsed

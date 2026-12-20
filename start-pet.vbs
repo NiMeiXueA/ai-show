@@ -6,5 +6,6 @@ RustExe = AppDir & "\cc-pet-rs\target\release\cc-pet.exe"
 If FSO.FileExists(RustExe) Then
   WshShell.Run """" & RustExe & """", 0, False
 Else
-  WshShell.Run "node """ & AppDir & "\src\main\main.js""", 0, False
+  MsgBox "cc-pet.exe not found. Build it first:" & vbCrLf & vbCrLf & _
+    "cargo build --release --manifest-path cc-pet-rs\Cargo.toml", vbExclamation, "cc-pet"
 End If

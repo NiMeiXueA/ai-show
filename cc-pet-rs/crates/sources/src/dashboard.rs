@@ -10,7 +10,7 @@ use crate::{
 use cc_pet_core::{
     calc_new_input_tokens, calc_tok_per_sec, calc_total_tokens, js_round, percentile_95, round_4,
 };
-use chrono::{Local, TimeZone};
+use chrono::{Duration, Local, NaiveDate, TimeZone};
 use rusqlite::{params, params_from_iter, Connection};
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -25,7 +25,36 @@ fn format_local_date(ts_sec: i64) -> String {
         .unwrap_or_else(|| "1970-01-01".to_string())
 }
 
-fn get_time_range_bounds(range: &str) -> (i64, String, i64) {
+fn parse_custom_range(range: &str) -> Option<(i64, i64, String, String)> {
+    let rest = range.trim().strip_prefix("custom:")?;
+    let (s1, s2) = match rest.split_once(':') {
+        Some((a, b)) => (a, b),
+        None => (rest, rest),
+    };
+    let d1 = NaiveDate::parse_from_str(s1, "%Y-%m-%d").ok()?;
+    let d2 = NaiveDate::parse_from_str(s2, "%Y-%m-%d").ok()?;
+    let (start_d, end_d) = if d1 <= d2 { (d1, d2) } else { (d2, d1) };
+    let start_ndt = start_d.and_hms_opt(0, 0, 0)?;
+    let end_excl_ndt = (end_d + Duration::days(1)).and_hms_opt(0, 0, 0)?;
+    let min_sec = Local
+        .from_local_datetime(&start_ndt)
+        .earliest()
+        .or_else(|| Local.from_local_datetime(&start_ndt).latest())?
+        .timestamp();
+    let max_sec = Local
+        .from_local_datetime(&end_excl_ndt)
+        .earliest()
+        .or_else(|| Local.from_local_datetime(&end_excl_ndt).latest())?
+        .timestamp();
+    Some((
+        min_sec,
+        max_sec,
+        start_d.format("%Y-%m-%d").to_string(),
+        end_d.format("%Y-%m-%d").to_string(),
+    ))
+}
+
+fn get_time_range_bounds(range: &str) -> (i64, Option<i64>, String, Option<String>, i64) {
     let now = Local::now();
     let now_sec = now.timestamp();
     let start_of_today = now
@@ -36,9 +65,16 @@ fn get_time_range_bounds(range: &str) -> (i64, String, i64) {
         .unwrap_or(now_sec);
 
     let mut min_sec = 0i64;
+    let mut max_sec = None;
     let mut min_date_str = "1970-01-01".to_string();
+    let mut max_date_str = None;
 
-    if range == "today" {
+    if let Some((c_min, c_max, c_min_str, c_max_str)) = parse_custom_range(range) {
+        min_sec = c_min;
+        max_sec = Some(c_max);
+        min_date_str = c_min_str;
+        max_date_str = Some(c_max_str);
+    } else if range == "today" {
         min_sec = start_of_today;
         min_date_str = now.format("%Y-%m-%d").to_string();
     } else if range == "7d" {
@@ -49,7 +85,7 @@ fn get_time_range_bounds(range: &str) -> (i64, String, i64) {
         min_date_str = format_local_date(min_sec);
     }
 
-    (min_sec, min_date_str, now_sec)
+    (min_sec, max_sec, min_date_str, max_date_str, now_sec)
 }
 
 fn read_providers(db: Option<&Connection>) -> Vec<ProviderRow> {
@@ -103,9 +139,14 @@ fn read_earliest_log_date(db: Option<&Connection>) -> String {
     }
 }
 
-fn read_proxy_request_logs(db: Option<&Connection>, min_sec: i64) -> Vec<LogRow> {
+fn read_proxy_request_logs(db: Option<&Connection>, min_sec: i64, max_sec: Option<i64>) -> Vec<LogRow> {
     let Some(conn) = db else {
         return Vec::new();
+    };
+    let upper_sql = if max_sec.is_some() {
+        " AND created_at < ?2"
+    } else {
+        ""
     };
     let sql = format!(
         "SELECT request_id, provider_id, app_type, model, request_model,
@@ -115,13 +156,13 @@ fn read_proxy_request_logs(db: Option<&Connection>, min_sec: i64) -> Vec<LogRow>
                 latency_ms, first_token_ms, status_code,
                 created_at, data_source
          FROM proxy_request_logs
-         WHERE created_at >= ?1 AND {NOT_LOCAL_APP_SQL}
+         WHERE created_at >= ?1{upper_sql} AND {NOT_LOCAL_APP_SQL}
          ORDER BY created_at DESC"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return Vec::new();
     };
-    let Ok(rows) = stmt.query_map(params![min_sec], |row| {
+    let map_row = |row: &rusqlite::Row<'_>| {
         Ok(LogRow {
             request_id: row.get(0)?,
             provider_id: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
@@ -142,7 +183,12 @@ fn read_proxy_request_logs(db: Option<&Connection>, min_sec: i64) -> Vec<LogRow>
                 .get::<_, Option<String>>(15)?
                 .unwrap_or_else(|| "proxy".to_string()),
         })
-    }) else {
+    };
+    let rows = match max_sec {
+        Some(hi) => stmt.query_map(params![min_sec, hi], map_row),
+        None => stmt.query_map(params![min_sec], map_row),
+    };
+    let Ok(rows) = rows else {
         return Vec::new();
     };
     rows.filter_map(|r| r.ok()).collect()
@@ -151,22 +197,28 @@ fn read_proxy_request_logs(db: Option<&Connection>, min_sec: i64) -> Vec<LogRow>
 fn read_usage_daily_rollups(
     db: Option<&Connection>,
     min_date_str: &str,
+    max_date_str: Option<&str>,
     earliest_log_date: &str,
 ) -> Vec<RollupRow> {
     let Some(conn) = db else {
         return Vec::new();
+    };
+    let upper_sql = if max_date_str.is_some() {
+        " AND date <= ?3"
+    } else {
+        ""
     };
     let sql = format!(
         "SELECT app_type, provider_id, model, request_count, success_count,
                 input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                 CAST(total_cost_usd AS REAL) AS cost_usd, avg_latency_ms
          FROM usage_daily_rollups
-         WHERE date >= ?1 AND date < ?2 AND {NOT_LOCAL_APP_SQL}"
+         WHERE date >= ?1 AND date < ?2{upper_sql} AND {NOT_LOCAL_APP_SQL}"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return Vec::new();
     };
-    let Ok(rows) = stmt.query_map(params![min_date_str, earliest_log_date], |row| {
+    let map_row = |row: &rusqlite::Row<'_>| {
         Ok(RollupRow {
             app_type: row.get(0)?,
             provider_id: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
@@ -180,7 +232,12 @@ fn read_usage_daily_rollups(
             cost_usd: row.get::<_, Option<f64>>(9)?.unwrap_or(0.0),
             avg_latency_ms: row.get::<_, Option<f64>>(10)?.unwrap_or(0.0),
         })
-    }) else {
+    };
+    let rows = match max_date_str {
+        Some(hi) => stmt.query_map(params![min_date_str, earliest_log_date, hi], map_row),
+        None => stmt.query_map(params![min_date_str, earliest_log_date], map_row),
+    };
+    let Ok(rows) = rows else {
         return Vec::new();
     };
     rows.filter_map(|r| r.ok()).collect()
@@ -259,7 +316,7 @@ pub fn read_dashboard_data(
         None
     };
 
-    let (min_sec, min_date_str, now_sec) = get_time_range_bounds(range);
+    let (min_sec, max_sec, min_date_str, max_date_str, now_sec) = get_time_range_bounds(range);
     let providers_path = crate::provider_db_path();
     let providers = if providers_path.exists() {
         Some(open_read_only_db(&providers_path)?)
@@ -268,7 +325,7 @@ pub fn read_dashboard_data(
     };
     let raw_providers = read_providers(providers.as_ref());
     let earliest_log_date = read_earliest_log_date(db.as_ref());
-    let db_logs = read_proxy_request_logs(db.as_ref(), min_sec);
+    let db_logs = read_proxy_request_logs(db.as_ref(), min_sec, max_sec);
 
     let jsonl_since = min_sec.min(now_sec - 7 * 86400);
     let pricing = read_model_pricing(db.as_ref());
@@ -292,12 +349,17 @@ pub fn read_dashboard_data(
     logs.extend(
         local_jsonl_logs
             .iter()
-            .filter(|l| l.created_at >= min_sec)
+            .filter(|l| l.created_at >= min_sec && max_sec.map_or(true, |hi| l.created_at < hi))
             .cloned(),
     );
     logs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
 
-    let rollups = read_usage_daily_rollups(db.as_ref(), &min_date_str, &earliest_log_date);
+    let rollups = read_usage_daily_rollups(
+        db.as_ref(),
+        &min_date_str,
+        max_date_str.as_deref(),
+        &earliest_log_date,
+    );
 
     let mut active_by_app: HashMap<String, &ProviderRow> = HashMap::new();
     for p in &raw_providers {

@@ -1,15 +1,14 @@
-# cc-pet 契约测试（Node 版 / Rust 版通用）
+# cc-pet 契约测试
 
-这套测试**只通过 HTTP / SSE 和文件系统**观察后端，所以同一套用例既能验证现在的 Node 后端，也能验证 Rust 重写版。
-Rust 重写的完成标准：**这里的每一条测试在 Rust 版上原样通过**。
+这套测试**只通过 HTTP / SSE 和文件系统**观察后端（`cc-pet-rs` 编出的 `cc-pet.exe`）。
 
 ## 运行
 
 ```powershell
-# 当前 Node 后端
+# 默认：cc-pet-rs/target/{release,debug} 里最近编译的 cc-pet.exe
 npm run test:contract
 
-# Rust 后端（路径相对仓库根目录）
+# 指定程序（路径相对仓库根目录）
 $env:CC_PET_TARGET_CMD = '["cc-pet-rs/target/release/cc-pet.exe"]'; npm run test:contract
 ```
 
@@ -20,7 +19,7 @@ $env:CC_PET_TARGET_CMD = '["cc-pet-rs/target/release/cc-pet.exe"]'; npm run test
 
 ## 后端必须遵守的启动约定
 
-测试会用下面这些环境变量启动后端，Rust 版**必须**支持：
+测试会用下面这些环境变量启动后端，后端**必须**支持：
 
 | 变量 | 含义 |
 |---|---|
@@ -44,11 +43,11 @@ $env:CC_PET_TARGET_CMD = '["cc-pet-rs/target/release/cc-pet.exe"]'; npm run test
 | `bridge.test.mjs` | Host 头 / Sec-Fetch-Site / Content-Type 拦截、静态文件、路径穿越、404、`read-file-as-data-url` 白名单 |
 | `pet-config.test.mjs` | 默认宠物 / 自定义帧保存 / 重置 / Codex 宠物包列表 / 配置损坏回退 |
 | `app-state.test.mjs` | SSE 事件、开机自启、宠物显隐、面板开关事件、刷新、实时额度查询、预热配置、离线登录检查 |
-| `units.test.mjs` + `cases/pure-functions.json` | 纯函数用例表：`computeWindowPace`、`formatResetBrief`、`findPrice`、`parseAgyUsageOutput` |
+| `cases/pure-functions.json` | 纯函数用例表：`computeWindowPace`、`formatResetBrief`、`findPrice`、`parseAgyUsageOutput`，由 `cc-pet-rs/crates/core/tests/pure_functions.rs` 在 `cargo test` 里逐条断言 |
 
-### 纯函数用例表（Rust 版怎么用）
+### 纯函数用例表
 
-`cases/pure-functions.json` 是语言无关的。Rust 版需要在自己的 `cargo test` 里读取这个文件并逐条断言，例如：
+`cases/pure-functions.json` 是语言无关的，Rust 在 `cargo test` 里读取并逐条断言，例如：
 
 ```rust
 #[test]
@@ -61,14 +60,14 @@ fn pure_function_cases() {
 
 约定：不带时区的时间字符串（`2026-03-01T10:00:00`）是**本地时间**，带 `Z` 的是 UTC。
 
-## 给重写者的规则
+## 规则
 
-1. **不要为了让 Rust 版通过而修改期望值。** 期望值是按 fixture 手算出来的，并已在 Node 版上验证。如果你认为某个期望值本身是错的（即 Node 版有 bug），先停下来问人，再同时改 Node 实现和测试。
+1. **不要为了让实现通过而修改期望值。** 期望值是按 fixture 手算出来的。如果你认为某个期望值本身是错的，先停下来问人，再同时改实现和测试。
 2. 可以新增测试，不要删除或放宽已有断言。
 3. 中文文案（`剩75%`、`偏慢`、`未找到该订阅目标，请先点击「重新检测」` 等）要逐字一致——前端和宠物直接显示这些字符串。
 4. JSON 字段顺序无所谓；字段名、类型、`null` 与缺省要一致。
 
-### 移植时容易踩的坑（测试会抓到，提前知道省时间）
+### 实现时容易踩的坑（测试会抓到，提前知道省时间）
 
 - **四舍五入**：JS `Math.round(-182.5) = -182`（向 +∞），Rust `(-182.5f64).round() = -183`（远离 0）。负数 delta 要用 `(x + 0.5).floor()` 复刻。
 - **`toFixed(4)`**：结果再转回数字（`0.0018` 而不是 `"0.0018"`）。
@@ -82,7 +81,7 @@ fn pure_function_cases() {
 
 ## 没覆盖到、需要人工验证的部分
 
-这些依赖真实桌面环境或外部服务，契约测试不覆盖，Rust 版完成后需要手动走一遍：
+这些依赖真实桌面环境或外部服务，契约测试不覆盖，需要手动走一遍：
 
 - [ ] panel-host.exe 的启动、`show/hide/move/reload/tray-state/quit` 命令、托盘菜单、崩溃重启限流
 - [ ] WPF 宠物启动/重启/隐藏，`Ctrl+Shift+P` 热键

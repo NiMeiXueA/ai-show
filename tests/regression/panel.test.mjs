@@ -5,7 +5,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { pet, write, sandbox } from './support.mjs';
-import { startBackend } from '../contract/lib/harness.mjs';
 
 let browser;
 before(async () => {
@@ -200,6 +199,8 @@ test('cleanup lists and expanded details use the panel scrollbar style', async t
   await page.locator('[data-cleanup-expand]').first().click();
   // The loading placeholder is replaced once the detail request finishes.
   await page.locator('[data-cleanup-item]').first().waitFor();
+  // Compare the resting style: the hover state follows wherever the click left the mouse.
+  await page.mouse.move(0, 0);
   const styles = await page.evaluate(() => {
     const bars = ['.main-body', '.cleanup-list', '.cleanup-items'].map(s => document.querySelector(s));
     return bars.map(el => {
@@ -287,26 +288,6 @@ test('rescan accepts a completion event before its HTTP response', async t => {
   await page.locator('#cleanupRescanBtn').waitFor();
   await page.locator('[data-cleanup-group]').first().check();
   await page.locator('#cleanupExecuteBtn:enabled').waitFor();
-});
-
-test('the Node fallback explains unavailable tools and hides their controls', async t => {
-  const s = sandbox();
-  const original = process.env.CC_PET_TARGET_CMD;
-  let be;
-  try {
-    delete process.env.CC_PET_TARGET_CMD;
-    be = await startBackend(s, { env: s.env });
-  } finally {
-    process.env.CC_PET_TARGET_CMD = original;
-    t.after(async () => { await be?.stop(); s.cleanup(); });
-  }
-  const page = await browser.newPage();
-  t.after(() => page.close());
-  page.setDefaultTimeout(4000);
-  await page.goto('http://127.0.0.1:' + be.port + '/panel.html', { waitUntil: 'domcontentloaded' });
-  await page.click('[data-tab=providers]');
-  await page.getByText(/Node.*Rust/).first().waitFor();
-  assert.equal(await page.locator('[data-tab=cleanup]:visible, #openAddProviderBtn:visible').count(), 0);
 });
 
 test('#05 excluding a project file cannot be submitted as an all-files selection', async t => {
@@ -418,4 +399,31 @@ test('#19 large 8-frame atlas can be applied or gets an actionable size message'
   } else {
     assert.match(status, /缩小|压缩|降低分辨率|不超过|最大.{0,12}(MB|MiB|像素)/i, status);
   }
+});
+
+test('custom range calendar supports single-day click and start-to-end range selection', async t => {
+  const { page, errors } = await panel(t);
+  await page.click('#rangeSelect');
+  await page.click('#rangeMenu [data-range="custom"]');
+  await page.locator('#rangeCalendar.open').waitFor();
+
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const d1 = `${ym}-10`;
+  const d2 = `${ym}-15`;
+
+  await page.click(`#calGrid [data-date="${d1}"]`);
+  assert.equal(await page.getAttribute('#rangeSelect', 'data-value'), `custom:${d1}:${d1}`);
+  assert.equal(await page.textContent('#rangeLabel'), `${String(now.getMonth() + 1).padStart(2, '0')}-10`);
+
+  await page.click(`#calGrid [data-date="${d2}"]`);
+  assert.equal(await page.getAttribute('#rangeSelect', 'data-value'), `custom:${d1}:${d2}`);
+  assert.equal(
+    await page.textContent('#rangeLabel'),
+    `${String(now.getMonth() + 1).padStart(2, '0')}-10 ~ ${String(now.getMonth() + 1).padStart(2, '0')}-15`
+  );
+
+  await page.click('#calDoneBtn');
+  await page.locator('#rangeCalendar.open').waitFor({ state: 'hidden' });
+  assert.deepEqual(errors, []);
 });

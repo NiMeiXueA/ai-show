@@ -1,0 +1,19 @@
+[package]
+name = "cc-pet-extensions"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cc-pet-core.workspace = true
+cc-pet-sources.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+blake3.workspace = true
+url.workspace = true
+toml_edit = "0.22"
+jsonc-parser = { version = "0.26", features = ["serde"] }
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

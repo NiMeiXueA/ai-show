@@ -1,10 +1,9 @@
 // Contract-test harness: starts the cc-pet backend under test inside a throw-away sandbox
-// home directory and talks to it only over HTTP / SSE, so the very same tests can verify
-// the current Node implementation and the future Rust rewrite.
+// home directory and talks to it only over HTTP / SSE.
 //
 // Which program is started:
-//   CC_PET_TARGET_CMD  JSON array, e.g. '["target/release/cc-pet.exe"]'
-//                      default: ["node", "src/main/main.js"]  (the current Node backend)
+//   CC_PET_TARGET_CMD  JSON array, e.g. '["cc-pet-rs/target/release/cc-pet.exe"]'
+//                      default: the newer of cc-pet-rs/target/{release,debug}/cc-pet.exe
 // Paths in the array are resolved relative to the repo root.
 //
 // Environment the backend receives (the backend MUST honour all of these):
@@ -23,9 +22,21 @@ import { fileURLToPath } from 'node:url';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
+// Picks whichever Rust build was compiled last, so `cargo build` alone is enough to test.
+function defaultTargetCommand() {
+  const builds = ['release', 'debug']
+    .map((profile) => path.join(REPO_ROOT, 'cc-pet-rs', 'target', profile, 'cc-pet.exe'))
+    .filter((p) => fs.existsSync(p))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  if (!builds.length) {
+    throw new Error('cc-pet.exe not found: run `cargo build --manifest-path cc-pet-rs/Cargo.toml` first, or set CC_PET_TARGET_CMD');
+  }
+  return [builds[0]];
+}
+
 function targetCommand() {
   const raw = process.env.CC_PET_TARGET_CMD;
-  const cmd = raw ? JSON.parse(raw) : ['node', 'src/main/main.js'];
+  const cmd = raw ? JSON.parse(raw) : defaultTargetCommand();
   return cmd.map((part, i) => {
     if (i === 0 && part === 'node') return process.execPath;
     const abs = path.resolve(REPO_ROOT, part);

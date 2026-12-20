@@ -214,6 +214,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-pet-extensions"
+version = "1.0.0"
+dependencies = [
+ "blake3",
+ "cc-pet-core",
+ "cc-pet-sources",
+ "chrono",
+ "jsonc-parser",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "toml_edit",
+ "url",
+ "windows",
+]
+
+[[package]]
 name = "cc-pet-live"
 version = "1.0.0"
 dependencies = [
@@ -240,6 +257,7 @@ dependencies = [
  "base64 0.22.1",
  "cc-pet-cleaner",
  "cc-pet-core",
+ "cc-pet-extensions",
  "cc-pet-live",
  "cc-pet-sources",
  "chrono",

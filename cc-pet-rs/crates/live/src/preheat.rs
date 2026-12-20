@@ -21,6 +21,25 @@ const RETRY_INTERVAL_MS: i64 = 10 * 60 * 1000;
 const MAX_RETRY_ATTEMPTS: i64 = 3;
 const NOTICE_TTL_MS: i64 = 8000;
 
+// Drop the default system prompt, tools, MCP servers and skill list: ~22K tokens down to ~0.7K.
+// Keep every arg quote-free: claude.cmd runs under `cmd /c`, which mangles the line once the
+// script path itself is quoted and another quoted arg follows. Hence `--tools=`, not `--tools ""`.
+const CLAUDE_PREHEAT_ARGS: [&str; 11] = [
+    "-p",
+    "hi",
+    "--model",
+    "haiku",
+    "--setting-sources",
+    "local",
+    "--tools=",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
+    "--system-prompt",
+    "Reply-in-one-word.",
+];
+// All Gemini models share one 5h quota bucket in Antigravity, so the lightest tier opens it too.
+const AGY_PREHEAT_MODEL: &str = "gemini-4-neon-low";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreheatTarget {
@@ -737,13 +756,7 @@ impl PreheatManager {
                     "CLAUDE_CODE_USE_VERTEX",
                     "CLAUDE_CODE_USE_FOUNDRY",
                 ];
-                let out = self.run_cli(
-                    "claude",
-                    &["-p", "hi", "--model", "haiku", "--setting-sources", "local"],
-                    None,
-                    &rem,
-                )
-                .await?;
+                let out = self.run_cli("claude", &CLAUDE_PREHEAT_ARGS, None, &rem).await?;
                 if out.trim().is_empty() {
                     return Err((None, "Claude CLI 返回空输出".to_string()));
                 }
@@ -818,7 +831,15 @@ impl PreheatManager {
                 let remove: &[&str] = if env.is_empty() { &[] } else { &["GOOGLE_GEMINI_BASE_URL"] };
                 let mut last_err = (None, "未找到 agy CLI".to_string());
                 for c in cands {
-                    match self.run_cli(&c, &["-p", "hi"], Some(&env), remove).await {
+                    let mut res = self
+                        .run_cli(&c, &["-p", "hi", "--model", AGY_PREHEAT_MODEL], Some(&env), remove)
+                        .await;
+                    // Model ids rotate between agy releases; fall back to the default model.
+                    if matches!(&res, Err((_, msg)) if msg.contains("invalid model selection")) {
+                        self.append_log(&format!("agy rejected {AGY_PREHEAT_MODEL}, retrying with default model"));
+                        res = self.run_cli(&c, &["-p", "hi"], Some(&env), remove).await;
+                    }
+                    match res {
                         Ok(out) => {
                             if out.trim().is_empty() {
                                 return Err((None, "Antigravity CLI 返回空输出".to_string()));

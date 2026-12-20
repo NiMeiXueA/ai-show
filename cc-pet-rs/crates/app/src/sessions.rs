@@ -121,6 +121,143 @@ fn clean_snippet(s: &str, max_chars: usize) -> String {
     }
 }
 
+/// Strip inline markdown (`code`, **bold**, [text](url), images) down to plain text.
+fn strip_inline_markdown(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match c {
+            // code / emphasis markers; a lone '_' (snake_case) is kept, "__" is dropped
+            '`' | '*' => {}
+            '_' if next == Some('_') => {
+                i += 2;
+                continue;
+            }
+            '!' if next == Some('[') => {}
+            '[' => {
+                // [text](url) -> text
+                if let Some(close) = chars[i + 1..].iter().position(|&x| x == ']').map(|p| p + i + 1) {
+                    if close + 1 < chars.len() && chars[close + 1] == '(' {
+                        if let Some(end) = chars[close + 2..].iter().position(|&x| x == ')').map(|p| p + close + 2) {
+                            out.extend(&chars[i + 1..close]);
+                            i = end + 1;
+                            continue;
+                        }
+                    }
+                }
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Turn an AI reply into a one-line digest for the pet's "done" bubble: drop code blocks,
+/// tables, headings and list markers, then keep the first sentence (two if the first is tiny).
+pub(crate) fn summarize_reply(text: &str, max_chars: usize) -> String {
+    let mut in_fence = false;
+    let mut parts: Vec<String> = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.starts_with("```") || line.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence || line.is_empty() || line.starts_with('|') || line.starts_with('#') {
+            continue;
+        }
+        if line.chars().all(|c| matches!(c, '-' | '*' | '_' | '=' | ' ')) {
+            continue;
+        }
+        let mut l = line.trim_start_matches('>').trim_start();
+        for m in ["- ", "* ", "+ "] {
+            if let Some(rest) = l.strip_prefix(m) {
+                l = rest;
+            }
+        }
+        let digits = l.chars().take_while(|c| c.is_ascii_digit()).count();
+        if digits > 0 {
+            if let Some(rest) = l[digits..].strip_prefix(". ").or_else(|| l[digits..].strip_prefix(") ")) {
+                l = rest;
+            }
+        }
+        let cleaned = strip_inline_markdown(l);
+        let cleaned = cleaned.trim();
+        if !cleaned.is_empty() {
+            parts.push(cleaned.to_string());
+        }
+    }
+    let joined = parts.join(" ");
+    let chars: Vec<char> = joined.chars().collect();
+    let mut cut = chars.len();
+    let mut sentences = 0;
+    let mut depth = 0i32; // inside (…) / （…） / 「…」 a full stop does not end the sentence
+    for (i, &c) in chars.iter().enumerate() {
+        match c {
+            '(' | '（' | '「' | '【' | '“' => depth += 1,
+            ')' | '）' | '」' | '】' | '”' => depth = (depth - 1).max(0),
+            _ => {}
+        }
+        let end = depth == 0
+            && match c {
+                '。' | '！' | '？' => true,
+                '.' | '!' | '?' => i + 1 == chars.len() || chars[i + 1].is_whitespace(),
+                _ => false,
+            };
+        if end {
+            sentences += 1;
+            if sentences >= 2 || i + 1 >= 8 {
+                cut = i + 1;
+                break;
+            }
+        }
+    }
+    let first: String = chars[..cut].iter().collect();
+    clean_snippet(&first, max_chars)
+}
+
+/// Last prompt seen per Antigravity conversation. Long agent runs push the prompt far out
+/// of the 64 KB tail, so remember it once found and only rescan deeper on a cold miss.
+static AGY_PROMPTS: std::sync::Mutex<Option<HashMap<String, String>>> = std::sync::Mutex::new(None);
+
+fn agy_prompt_cached(conv_id: &str, tpath: &Path, found_in_tail: &str) -> String {
+    let mut guard = AGY_PROMPTS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = guard.get_or_insert_with(HashMap::new);
+    if !found_in_tail.is_empty() {
+        map.insert(conv_id.to_string(), found_in_tail.to_string());
+        return found_in_tail.to_string();
+    }
+    if let Some(p) = map.get(conv_id) {
+        return p.clone();
+    }
+    let deep = read_tail_text(tpath, 4 * 1024 * 1024);
+    let prompt = deep
+        .lines()
+        .rev()
+        .filter(|l| l.contains("\"USER_INPUT\""))
+        .filter_map(|l| serde_json::from_str::<JsonValue>(l).ok())
+        .filter_map(|o| o.get("content").and_then(|v| v.as_str()).map(agy_user_text))
+        .find(|u| !u.is_empty())
+        .unwrap_or_default();
+    map.insert(conv_id.to_string(), prompt.clone());
+    prompt
+}
+
+/// Antigravity wraps the typed text in `<USER_REQUEST>…</USER_REQUEST>` plus other tags.
+fn agy_user_text(content: &str) -> String {
+    let inner = match (content.find("<USER_REQUEST>"), content.find("</USER_REQUEST>")) {
+        (Some(a), Some(b)) if b > a => &content[a + "<USER_REQUEST>".len()..b],
+        (Some(a), None) => &content[a + "<USER_REQUEST>".len()..],
+        _ => content,
+    };
+    inner.trim().to_string()
+}
+
 fn is_preheat_cwd(cwd: &str) -> bool {
     let norm = cwd.trim_end_matches(['\\', '/']).to_ascii_lowercase();
     !norm.is_empty()
@@ -376,6 +513,7 @@ fn read_codex_conversations(is_running: bool) -> Vec<JsonValue> {
         let mut thinking = String::new();
         let mut last_tool = String::new();
         let mut final_message = String::new();
+        let mut last_reply = String::new();
         let mut pending_question = String::new();
         let mut pending_options: Vec<String> = Vec::new();
         let mut context_tokens = 0i64;
@@ -418,6 +556,7 @@ fn read_codex_conversations(is_running: bool) -> Vec<JsonValue> {
                         pending_question.clear();
                         pending_options.clear();
                         final_message.clear();
+                        last_reply.clear();
                         thinking.clear();
                     }
                     "task_complete" | "turn_aborted" => {
@@ -432,6 +571,7 @@ fn read_codex_conversations(is_running: bool) -> Vec<JsonValue> {
                         pending_options.clear();
                         if let Some(m) = p.get("last_agent_message").and_then(|v| v.as_str()) {
                             final_message = clean_snippet(m, 96);
+                            last_reply = summarize_reply(m, 60);
                         }
                     }
                     "agent_reasoning" => {
@@ -442,6 +582,7 @@ fn read_codex_conversations(is_running: bool) -> Vec<JsonValue> {
                     "agent_message" => {
                         if let Some(m) = p.get("message").and_then(|v| v.as_str()) {
                             thinking = clean_snippet(m, 96);
+                            last_reply = summarize_reply(m, 60);
                         }
                     }
                     "user_message" => {
@@ -593,6 +734,7 @@ fn read_codex_conversations(is_running: bool) -> Vec<JsonValue> {
             "appLabel": "Codex",
             "id": thread_id,
             "title": title,
+            "lastReply": last_reply,
             "thinking": detail,
             "isThinking": is_thinking,
             "isWaitingAnswer": is_waiting_answer,
@@ -650,6 +792,11 @@ fn read_claude_conversations(is_running: bool) -> Vec<JsonValue> {
         let tail = read_tail_text(&path, 96 * 1024);
         let mut last_kind = "";
         let mut latest_prompt = String::new();
+        let mut custom_title = String::new();
+        // Text of the latest assistant message in this turn; Claude Code writes one JSONL
+        // line per content block, so consecutive text blocks of one message are joined.
+        let mut reply_text = String::new();
+        let mut reply_msg_id = String::new();
         let mut pending_question = String::new();
         let mut context_tokens = 0i64;
         let mut model = String::new();
@@ -686,12 +833,28 @@ fn read_claude_conversations(is_running: bool) -> Vec<JsonValue> {
                 }
             }
             let typ = obj.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if typ == "custom-title" {
+                if let Some(t) = obj.get("customTitle").and_then(|v| v.as_str()) {
+                    custom_title = t.to_string();
+                }
+                continue;
+            }
+            if typ == "summary" && custom_title.is_empty() {
+                if let Some(t) = obj.get("summary").and_then(|v| v.as_str()) {
+                    custom_title = t.to_string();
+                }
+                continue;
+            }
             if typ == "user" {
                 last_kind = "user";
                 pending_question.clear();
                 question_since = 0;
-                if line_ts > 0 && is_claude_prompt_line(&obj) {
-                    turn_started_at = line_ts;
+                if is_claude_prompt_line(&obj) {
+                    if line_ts > 0 {
+                        turn_started_at = line_ts;
+                    }
+                    reply_text.clear();
+                    reply_msg_id.clear();
                 }
                 if let Some(s) = obj.get("message").and_then(|m| m.get("content")).and_then(|v| v.as_str()) {
                     if !s.starts_with('<') {
@@ -714,7 +877,20 @@ fn read_claude_conversations(is_running: bool) -> Vec<JsonValue> {
                         }
                     }
                     if let Some(arr) = msg.get("content").and_then(|v| v.as_array()) {
+                        let msg_id = msg.get("id").and_then(|v| v.as_str()).unwrap_or("");
                         for blk in arr {
+                            if blk.get("type").and_then(|v| v.as_str()) == Some("text") {
+                                let txt = blk.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
+                                if !txt.is_empty() {
+                                    if !msg_id.is_empty() && msg_id == reply_msg_id {
+                                        reply_text.push('\n');
+                                        reply_text.push_str(txt);
+                                    } else {
+                                        reply_text = txt.to_string();
+                                        reply_msg_id = msg_id.to_string();
+                                    }
+                                }
+                            }
                             if blk.get("type").and_then(|v| v.as_str()) == Some("tool_use") {
                                 last_kind = "tool_use";
                                 if blk.get("name").and_then(|v| v.as_str()) == Some("AskUserQuestion") {
@@ -752,7 +928,11 @@ fn read_claude_conversations(is_running: bool) -> Vec<JsonValue> {
             "✓ 本轮已完成".to_string()
         };
         let title = {
-            let p = clean_snippet(&latest_prompt, 36);
+            let p = if custom_title.trim().is_empty() {
+                clean_snippet(&latest_prompt, 36)
+            } else {
+                clean_snippet(&custom_title, 36)
+            };
             if !p.is_empty() {
                 p
             } else {
@@ -765,6 +945,7 @@ fn read_claude_conversations(is_running: bool) -> Vec<JsonValue> {
             "entrypoint": entrypoint,
             "id": sid,
             "title": title,
+            "lastReply": summarize_reply(&reply_text, 60),
             "thinking": detail,
             "isThinking": is_thinking,
             "isWaitingAnswer": is_waiting,
@@ -816,6 +997,8 @@ fn read_antigravity_conversations(is_running: bool) -> Vec<JsonValue> {
         let mut context_tokens = 0i64;
         let mut model = String::new();
         let mut last_ts = mtime_ms;
+        let mut latest_prompt = String::new();
+        let mut reply_text = String::new();
 
         for line in tail.lines() {
             let Ok(obj) = serde_json::from_str::<JsonValue>(line) else {
@@ -843,6 +1026,11 @@ fn read_antigravity_conversations(is_running: bool) -> Vec<JsonValue> {
                 }
                 let tools = obj.get("tool_calls").and_then(|v| v.as_array()).map(|a| a.as_slice()).unwrap_or(&[]);
                 last_has_tools = !tools.is_empty();
+                if let Some(c) = obj.get("content").and_then(|v| v.as_str()) {
+                    if !c.trim().is_empty() {
+                        reply_text = c.to_string();
+                    }
+                }
                 pending_question.clear();
                 for tc in tools {
                     if tc.get("name").and_then(|v| v.as_str()) == Some("ask_question") {
@@ -867,8 +1055,17 @@ fn read_antigravity_conversations(is_running: bool) -> Vec<JsonValue> {
                 last_has_tools = false;
                 pending_question.clear();
                 question_since = 0;
-                if last_type == "USER_INPUT" && line_ts > 0 {
-                    turn_started_at = line_ts;
+                if last_type == "USER_INPUT" {
+                    if line_ts > 0 {
+                        turn_started_at = line_ts;
+                    }
+                    reply_text.clear();
+                    if let Some(c) = obj.get("content").and_then(|v| v.as_str()) {
+                        let u = agy_user_text(c);
+                        if !u.is_empty() {
+                            latest_prompt = u;
+                        }
+                    }
                 }
             }
         }
@@ -884,11 +1081,17 @@ fn read_antigravity_conversations(is_running: bool) -> Vec<JsonValue> {
         } else {
             "✓ 本轮已完成".to_string()
         };
+        let latest_prompt = agy_prompt_cached(&conv_id, &tpath, &latest_prompt);
+        let title = {
+            let p = clean_snippet(&latest_prompt, 36);
+            if p.is_empty() { conv_id.chars().take(8).collect::<String>() } else { p }
+        };
         out.push(json!({
             "appId": "agy",
             "appLabel": "Antigravity",
             "id": conv_id,
-            "title": conv_id.chars().take(8).collect::<String>(),
+            "title": title,
+            "lastReply": summarize_reply(&reply_text, 60),
             "thinking": detail,
             "isThinking": is_thinking,
             "isWaitingAnswer": is_waiting,
@@ -954,6 +1157,29 @@ mod phase_tests {
         assert!(is_claude_prompt_line(&json!({ "message": { "content": [{ "type": "text", "text": "hi" }] } })));
         assert!(!is_claude_prompt_line(&json!({ "message": { "content": [{ "type": "tool_result", "content": "ok" }] } })));
         assert!(!is_claude_prompt_line(&json!({ "isMeta": true, "message": { "content": "caveat" } })));
+    }
+
+    #[test]
+    fn summarize_reply_keeps_first_sentence_of_prose() {
+        let md = "## 结论\n\n目前宠物**不显示**回答内容，只弹出通知。后面还有很多细节。\n\n```rust\nfn x() {}\n```";
+        assert_eq!(summarize_reply(md, 60), "目前宠物不显示回答内容，只弹出通知。");
+        assert_eq!(summarize_reply("- Fixed the `login` bug in v1.2. Tests pass now.", 60), "Fixed the login bug in v1.2.");
+        assert_eq!(summarize_reply("好的。已改完 [README](http://x) 里的说明。", 60), "好的。已改完 README 里的说明。");
+        assert_eq!(summarize_reply("snake_case_name stays", 60), "snake_case_name stays");
+        assert_eq!(
+            summarize_reply("我看完了三组对照（它很严谨，这一步太关键了！），发现了真正根因。后续再说。", 60),
+            "我看完了三组对照（它很严谨，这一步太关键了！），发现了真正根因。"
+        );
+        assert_eq!(summarize_reply("", 60), "");
+        let long = "这是一段非常非常长的回答".repeat(10);
+        assert!(summarize_reply(&long, 20).ends_with('…'));
+        assert_eq!(summarize_reply(&long, 20).chars().count(), 20);
+    }
+
+    #[test]
+    fn agy_user_text_unwraps_request_tag() {
+        assert_eq!(agy_user_text("<USER_REQUEST>\n修复划分\n</USER_REQUEST><X>y</X>"), "修复划分");
+        assert_eq!(agy_user_text("plain"), "plain");
     }
 
     #[test]

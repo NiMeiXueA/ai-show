@@ -107,7 +107,7 @@ test('untimed quota does not restart on unrelated appends, but a new event start
   assert.equal((await read()).usedPercent, 42);
 });
 
-test('expired offline Claude quota is marked stale without a danger warning', async t => {
+test('offline Claude quota whose window already reset shows a fresh 0% window, not "expired"', async t => {
   const { be } = await pet(t, s => {
     const usage = { kind: 'claude_oauth', usedPercent: 98, summaryText: 'old',
       windows: [{ label: '5h', windowMs: 18000000, usedPercent: 98, resetsAt: Date.now() - 7200000 }] };
@@ -115,10 +115,10 @@ test('expired offline Claude quota is marked stale without a danger warning', as
   });
   const p = await eventually(() => summary(be, 'claude'), p => p.quota5h.stale || p.percent === 98, 'No quota received');
   assert.equal(p.quota5h.stale, true);
-  assert.equal(p.percent, null);
-  assert.equal(p.quota5h.usedPercent, null);
+  assert.equal(p.percent, 0);
+  assert.equal(p.quota5h.usedPercent, 0);
   assert.notEqual(p.quota5h.pace, 'danger');
-  assert.match(p.primaryText + p.quota5h.resetText, /过期/);
+  assert.doesNotMatch(p.primaryText + p.quota5h.resetText, /过期/);
 });
 
 test('third-party providers without quota support show waiting fallback', async t => {

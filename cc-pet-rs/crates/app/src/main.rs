@@ -639,6 +639,18 @@ fn start_watchers(state: Arc<ServerState>) {
         }
     });
 
+    // Keep the Claude login token and quota snapshot fresh on a timer, so the quota never
+    // goes stale just because Claude Code itself hasn't run for a while.
+    let s = Arc::clone(&state);
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(5 * 60));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            interval.tick().await;
+            cc_pet_live::keep_claude_quota_fresh(&s.live).await;
+        }
+    });
+
     // Periodically re-query Antigravity quota via `agy -p /usage`; otherwise the
     // cached value only changes when the agy statusline runs or on manual refresh.
     if home_dir().join(".gemini").join("antigravity-cli").exists() {
@@ -806,7 +818,15 @@ async fn main() {
         deep_login_lock: tokio::sync::Mutex::new(()),
         pet_runtime: Mutex::new(cc_pet_server::pet_state::PetRuntimeState::new()),
         pet_behavior: Mutex::new(cc_pet_server::pet_state::load_pet_behavior()),
+        approval: Arc::new(cc_pet_server::approval::ApprovalManager::new()),
     });
+
+    // Publish active localhost port so external hook scripts (e.g. Claude PermissionRequest) can find us.
+    let port_file = cc_pet_sources::user_data_dir().join("server-port.txt");
+    if let Some(parent) = port_file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&port_file, port.to_string());
 
     let _ = hooks.server_state.set(Arc::clone(&state));
     let _ = server_state_cell.set(Arc::clone(&state));
